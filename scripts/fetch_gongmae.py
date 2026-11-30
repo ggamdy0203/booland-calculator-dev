@@ -138,7 +138,9 @@ def geocode(rows):
         pnu = r['pnu'] if len(r['pnu'] or '') == 19 and int(r['pnu'][11:15]) else ''   # 본번 0 = 잘못된 PNU
         key = pnu or r['nm']
         if cache.get(key):
-            r['lat'], r['lon'] = cache[key]
+            r['lat'], r['lon'] = cache[key][:2]
+            if len(cache[key]) > 2:
+                r['ga'] = 1          # 대략 위치(읍면동 중심)
             continue
         queries = []
         # 물건명에서 첫 지번까지만 사용 ('512-3, 513', '373외 17필지', '604-10 아크힐빌라' 등)
@@ -156,8 +158,15 @@ def geocode(rows):
                 queries.append(parts[1])
         if not queries:
             queries.append(r['nm'])
+        # 체비지·블록/로트처럼 지번이 아직 없는 물건 → 읍면동 중심을 '대략 위치'로 표시
+        area_q = ' '.join(x for x in (r['sd'], r['sgg'], r['emd']) if x)
+        if area_q:
+            queries.append('@' + area_q)
+            queries.append('@' + area_q.split(' ', 1)[-1])
         hit = None
         for q in queries:
+            approx = q.startswith('@')
+            q = q.lstrip('@')
             try:
                 d = get_json('https://dapi.kakao.com/v2/local/search/address.json?size=1&query='
                              + urllib.parse.quote(q), hdr)
@@ -166,12 +175,14 @@ def geocode(rows):
                 continue
             doc = (d.get('documents') or [None])[0]
             if doc:
-                hit = [round(float(doc['y']), 7), round(float(doc['x']), 7)]
+                hit = [round(float(doc['y']), 7), round(float(doc['x']), 7)] + ([1] if approx else [])
                 break
             time.sleep(0.05)
         if hit:
             cache[key] = hit
-        r['lat'], r['lon'] = hit or (None, None)
+            if len(hit) > 2:
+                r['ga'] = 1
+        r['lat'], r['lon'] = hit[:2] if hit else (None, None)
         new += 1
         miss += hit is None
         time.sleep(0.05)

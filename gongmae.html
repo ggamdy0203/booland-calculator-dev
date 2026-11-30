@@ -188,6 +188,7 @@ function popupHtml(r) {
     <div class="row"><span>입찰기간</span><span>${esc(r.bs || '-')} ~ ${esc((r.be || '').slice(5))}</span></div>
     ${r.org ? `<div class="row"><span>담당</span><span>${esc(r.org)}</span></div>` : ''}
     ${r.sh === 'Y' ? `<div style="color:#dc2626;font-weight:700;margin-top:4px">⚠ 지분 물건</div>` : ''}
+    ${r.ga ? `<div style="color:#92400e;margin-top:4px">📍 지번이 없는 물건이라 동네 중심에 대략 표시했습니다</div>` : ''}
     <div class="acts">
       <button class="go" onclick="sendToCalc('${esc(r.id)}')">수익률 분석으로</button>
       <button class="ob" onclick="openOnbid('${esc(r.id)}')">온비드에서 보기</button>
