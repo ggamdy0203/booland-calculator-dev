@@ -68,6 +68,7 @@
   .pop .acts button { flex:1; padding:6px; border-radius:6px; border:none; cursor:pointer; font-weight:700; font-size:12px; }
   .pop .go { background:var(--blue); color:white; }
   .pop .ob { background:#f1f5f9; color:var(--text); }
+  .pop .tk { background:#fff7ed; color:#9a3412; }
   .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#111827; color:white; padding:9px 16px; border-radius:8px; font-size:12px; font-weight:600; z-index:5000; opacity:0; transition:opacity .2s; pointer-events:none; }
   .toast.show { opacity:1; }
 
@@ -215,7 +216,10 @@ function popupHtml(r) {
     ${r.ga ? `<div style="color:#92400e;margin-top:4px">📍 지번이 없는 물건이라 동네 중심에 대략 표시했습니다</div>` : ''}
     <div class="acts">
       <button class="go" onclick="sendToCalc('${esc(r.id)}')">수익률 분석으로</button>
-      <button class="ob" onclick="openOnbid('${esc(r.id)}')">온비드에서 보기</button>
+    </div>
+    <div class="acts" style="margin-top:6px">
+      <button class="ob" onclick="openOnbid('${esc(r.id)}')">온비드</button>
+      <button class="tk" onclick="openTank('${esc(r.id)}')">탱크옥션</button>
     </div>
   </div>`;
 }
@@ -467,6 +471,13 @@ function openOnbid(id) {
   document.body.appendChild(f);
   f.submit();
   f.remove();
+}
+// 탱크옥션 공매검색을 물건관리번호로 바로 열기 (탱크옥션 로그인 상태에서 상세 확인 가능)
+function openTank(id) {
+  const u = new URL('https://www.tankauction.com/pa/paList.php');
+  u.searchParams.set('cmgmtNo', id);
+  u.searchParams.set('mainLink', 'true');
+  window.open(u.toString(), '_blank', 'noopener');
 }
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600); }
 
