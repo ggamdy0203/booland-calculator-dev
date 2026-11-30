@@ -472,11 +472,23 @@ function openOnbid(id) {
   f.submit();
   f.remove();
 }
-// 탱크옥션 공매검색을 물건관리번호로 바로 열기 (탱크옥션 로그인 상태에서 상세 확인 가능)
+// 탱크옥션 공매 상세 화면을 바로 열기 (탱크옥션 cltrNo = 온비드 물건번호)
+//  · 탱크옥션에 로그인되어 있어야 상세 내용이 보임 (로그인 전이면 탱크옥션 첫 화면으로 이동)
+//  · 온비드 물건번호가 없는 자료면 물건관리번호로 공매검색 결과를 엶
 function openTank(id) {
-  const u = new URL('https://www.tankauction.com/pa/paList.php');
-  u.searchParams.set('cmgmtNo', id);
-  u.searchParams.set('mainLink', 'true');
+  const r = ALL.find(x => x.id === id);
+  let u;
+  if (r && r.no) {
+    u = new URL('https://www.tankauction.com/pa/inc/component/popup/paView.php');
+    u.searchParams.set('cltrNo', r.no);
+    u.searchParams.set('chkNo', '1');
+    u.searchParams.set('TotNo', '1');
+    u.searchParams.set('opener_1st_no', r.no);
+  } else {
+    u = new URL('https://www.tankauction.com/pa/paList.php');
+    u.searchParams.set('cmgmtNo', id);
+    u.searchParams.set('mainLink', 'true');
+  }
   window.open(u.toString(), '_blank', 'noopener');
 }
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600); }
