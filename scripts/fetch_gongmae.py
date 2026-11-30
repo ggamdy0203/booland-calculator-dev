@@ -142,7 +142,7 @@ def geocode(rows):
             continue
         queries = []
         # 물건명에서 첫 지번까지만 사용 ('512-3, 513', '373외 17필지', '604-10 아크힐빌라' 등)
-        m = re.match(r'^(.*?\s산?\d+(?:-\d+)?)(?=[\s,]|외|$)', r['nm'])
+        m = re.match(r'^(.*?\s산?\d+(?:-\d+)?)(?:번지)?(?=[\s,]|외|$)', r['nm'])
         if m:
             queries.append(m.group(1))
         if len(pnu) == 19 and int(pnu[11:15]):
