@@ -98,6 +98,8 @@ def normalize(it):
         'cn':  it.get('pbctCdtnNo'),
         'no':  it.get('onbidCltrno'),
         'pb':  it.get('onbidPbancNo'),
+        'pn':  it.get('pbctNo'),                 # 공매번호(내부) — 온비드 상세 페이지 열 때 필요
+        'kc':  it.get('prptDivCd') or '',        # 재산유형코드 — 온비드 상세 페이지 열 때 필요
         'nm':  (it.get('onbidCltrNm') or '').strip(),
         'kd':  it.get('prptDivNm') or '',
         'u1':  it.get('cltrUsgLclsCtgrNm') or '',

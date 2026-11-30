@@ -446,9 +446,27 @@ function sendToCalc(id) {
     toast('부랜드 계산기 안에서 열었을 때만 사용할 수 있습니다');
   }
 }
+// 온비드 물건 상세 페이지를 새 창으로 바로 열기 (온비드 화면과 같은 방식의 POST 요청)
+const KD_CODE = { '압류재산':'0007','국유재산':'0010','기타일반재산':'0005','공유재산':'0002','금융권담보재산':'0003','유입재산':'0006','수탁재산':'0008','공공개발재산':'0011','파산자산':'0013' };
 function openOnbid(id) {
-  try { navigator.clipboard.writeText(id); toast(`공매번호 ${id} 복사됨 — 온비드 검색창에 붙여 넣으세요`); } catch (_) {}
-  window.open('https://www.onbid.co.kr/', '_blank', 'noopener');
+  const r = ALL.find(x => x.id === id);
+  if (!r) return;
+  try { navigator.clipboard.writeText(id); } catch (_) {}
+  const kc = r.kc || KD_CODE[r.kd];
+  if (!(r.no && r.pb && r.pn && r.cn && kc)) {
+    toast(`공매번호 ${id} 복사됨 — 온비드 검색창에 붙여 넣으세요`);
+    window.open('https://www.onbid.co.kr/', '_blank', 'noopener');
+    return;
+  }
+  const f = document.createElement('form');
+  f.method = 'post';
+  f.action = 'https://www.onbid.co.kr/op/cltrpbancinf/cltrdtl/CltrDtlController/mvmnCltrDtl.do';
+  f.target = '_blank';
+  const v = { cltrScrnGrpCd:'0001', cltrPrptDivCd:kc, onbidCltrno:r.no, onbidPbancNo:r.pb, pbctNo:r.pn, pbctCdtnNo:r.cn };
+  Object.entries(v).forEach(([k, val]) => { const i = document.createElement('input'); i.type = 'hidden'; i.name = k; i.value = val; f.appendChild(i); });
+  document.body.appendChild(f);
+  f.submit();
+  f.remove();
 }
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600); }
 
