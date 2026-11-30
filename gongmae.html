@@ -181,6 +181,10 @@ function popupHtml(r) {
     <div class="row"><span>감정가</span><span>${won(r.ap)}원</span></div>
     <div class="row"><span>최저입찰가</span><span><b>${r.mn != null ? won(r.mn) + '원' : esc(r.mnt || '-')}</b>${rate}</span></div>
     <div class="row"><span>회차 · 유찰</span><span>${esc(r.nsq || '-')} · ${r.uf ?? '-'}회</span></div>
+    ${(r.rd && r.rd.length) ? `<div style="margin-top:4px;padding:5px 7px;background:#f8fafc;border-radius:6px">
+      <div style="color:#6b7280;font-size:11px;margin-bottom:2px">다음 회차 예정</div>
+      ${r.rd.slice(0,4).map(x => `<div class="row"><span>${esc(x[0])} ${x[1] ? esc(x[1].slice(5,10)) : '(일정 미정)'}</span><span>${x[2] != null ? won(x[2]) + '원' : '-'}</span></div>`).join('')}
+    </div>` : ''}
     <div class="row"><span>입찰기간</span><span>${esc(r.bs || '-')} ~ ${esc((r.be || '').slice(5))}</span></div>
     ${r.org ? `<div class="row"><span>담당</span><span>${esc(r.org)}</span></div>` : ''}
     ${r.sh === 'Y' ? `<div style="color:#dc2626;font-weight:700;margin-top:4px">⚠ 지분 물건</div>` : ''}

@@ -113,7 +113,7 @@ def normalize(it):
         'mnt': None if mn else (mn_txt or None),      # '비공개' 등
         'rt':  num(it.get('apslPrcCtrsLowstBidRto')) or (round(mn / ap * 100, 1) if ap and mn else None),
         'uf':  it.get('usbdNft'),
-        'nsq': it.get('pbctNsq') or '',
+        'nsq': (f"{it.get('pbctNsq')}회차" if str(it.get('pbctNsq') or '').isdigit() else (it.get('pbctNsq') or '')),
         'bs':  ymdhm(it.get('cltrBidBgngDt')),
         'be':  ymdhm(it.get('cltrBidEndDt')),
         'st':  it.get('pbctStatNm') or '',
@@ -178,14 +178,31 @@ def main():
         sys.exit('ONBID_KEY 환경변수(공공데이터포털 인증키)가 필요합니다.')
     os.makedirs(OUT, exist_ok=True)
     raw = fetch_all()
-    rows, seen = [], set()
+    # API는 물건 하나의 회차(1·2·3회차…)를 각각 한 줄씩 줌 → 물건별로 묶어 '현재 회차' 한 줄만 남김
+    #  · 현재 회차 = 일정이 잡힌(2999년 = 미정 제외) 입찰준비중/입찰진행중 회차 중 가장 빠른 것
+    #  · 진행 회차가 없는 물건(수의계약만 가능, 입찰마감 등)은 제외
+    groups, seen = {}, set()
     for it in raw:
         r = normalize(it)
         k = (r['id'], r['cn'])
-        if k in seen:
+        if not r['id'] or k in seen:
             continue
         seen.add(k)
-        rows.append(r)
+        groups.setdefault(r['id'], []).append(r)
+    rows = []
+    for rs in groups.values():
+        active = [r for r in rs if r['bs'] and not r['bs'].startswith('2999')
+                  and r['st'] in ('입찰준비중', '입찰진행중')]
+        if not active:
+            continue
+        cur = dict(min(active, key=lambda r: r['bs']))
+        n_of = lambda r: int(re.sub(r'\D', '', r['nsq']) or 0)  # noqa: E731
+        later = sorted([r for r in rs if n_of(r) > n_of(cur)], key=n_of)[:6]
+        # 다음 회차 예정: [회차, 입찰시작(미정이면 ''), 최저입찰가]
+        cur['rd'] = [[r['nsq'], '' if r['bs'].startswith('2999') else r['bs'], r['mn']] for r in later]
+        cur['pv'] = 'Y' if any(r['pv'] == 'Y' for r in rs) else cur['pv']
+        rows.append(cur)
+    print(f'원본 {len(raw)}줄 → 물건 {len(groups)}개 → 진행 중 {len(rows)}건')
     # 같은 지번에 걸린 물건 수 (토지기상청의 '중복물건'과 같은 개념)
     cnt = {}
     for r in rows:
@@ -202,6 +219,11 @@ def main():
               ensure_ascii=False, separators=(',', ':'))
 
     files = sorted([f for f in os.listdir(OUT) if re.fullmatch(r'\d{8}\.json', f)], reverse=True)
+    # 실제 수집 자료가 생기면 화면 시험용(sample) 자료는 지움
+    for f in list(files):
+        if f != f'{today}.json' and json.load(open(os.path.join(OUT, f), encoding='utf-8')).get('source') == 'sample':
+            os.remove(os.path.join(OUT, f))
+            files.remove(f)
     for old in files[KEEP_FILES:]:
         os.remove(os.path.join(OUT, old))
     index = []
