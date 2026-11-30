@@ -135,21 +135,26 @@ def geocode(rows):
     hdr = {'Authorization': f'KakaoAK {KAKAO_KEY}'}
     new = miss = 0
     for r in rows:
-        pnu = r['pnu']
+        pnu = r['pnu'] if len(r['pnu'] or '') == 19 and int(r['pnu'][11:15]) else ''   # 본번 0 = 잘못된 PNU
         key = pnu or r['nm']
-        if key in cache:
-            r['lat'], r['lon'] = cache[key] or (None, None)
+        if cache.get(key):
+            r['lat'], r['lon'] = cache[key]
             continue
         queries = []
-        if len(pnu) == 19:
+        # 물건명에서 첫 지번까지만 사용 ('512-3, 513', '373외 17필지', '604-10 아크힐빌라' 등)
+        m = re.match(r'^(.*?\s산?\d+(?:-\d+)?)(?=[\s,]|외|$)', r['nm'])
+        if m:
+            queries.append(m.group(1))
+        if len(pnu) == 19 and int(pnu[11:15]):
             bun, ji = int(pnu[11:15]), int(pnu[15:19])
             jb = f"{'산' if pnu[10] == '2' else ''}{bun}{f'-{ji}' if ji else ''}"
-            # 물건명에서 지번까지 잘라 쓰면 '리' 단위 주소도 정확해짐
-            m = re.match(r'^(.*?\s산?\d+(?:-\d+)?)(?:\s|$)', r['nm'])
-            if m:
-                queries.append(m.group(1))
             queries.append(f"{r['sd']} {r['sgg']} {r['emd']} {jb}")
-        else:
+        # 새 시도 이름(예: 전남광주통합특별시)을 지도 서비스가 아직 모를 때 → 시도 빼고 다시 검색
+        for q in list(queries):
+            parts = q.split(' ', 1)
+            if len(parts) == 2:
+                queries.append(parts[1])
+        if not queries:
             queries.append(r['nm'])
         hit = None
         for q in queries:
@@ -164,7 +169,8 @@ def geocode(rows):
                 hit = [round(float(doc['y']), 7), round(float(doc['x']), 7)]
                 break
             time.sleep(0.05)
-        cache[key] = hit
+        if hit:
+            cache[key] = hit
         r['lat'], r['lon'] = hit or (None, None)
         new += 1
         miss += hit is None
