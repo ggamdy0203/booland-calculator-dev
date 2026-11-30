@@ -1,0 +1,36 @@
+name: 공매 물건 자동 수집
+
+on:
+  schedule:
+    - cron: '17 21 * * 0'   # 매주 월요일 06:17 (한국시간)
+  workflow_dispatch: {}      # Actions 탭에서 「Run workflow」로 바로 실행 가능
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gongmae
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 온비드 공매 물건 수집
+        env:
+          ONBID_KEY: ${{ secrets.ONBID_KEY }}
+          KAKAO_REST_KEY: ${{ secrets.KAKAO_REST_KEY }}
+        run: python scripts/fetch_gongmae.py
+      - name: 저장소에 올리기
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/gongmae
+          if git diff --cached --quiet; then echo "변경 없음"; exit 0; fi
+          git commit -m "공매 물건 자동 수집 $(TZ=Asia/Seoul date +%Y-%m-%d)"
+          git push

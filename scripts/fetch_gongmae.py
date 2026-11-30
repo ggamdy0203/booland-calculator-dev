@@ -1,0 +1,217 @@
+"""
+온비드 부동산 공매 물건 전체 수집 → data/gongmae/YYYYMMDD.json
+
+- 출처: 공공데이터포털 「한국자산관리공사_차세대 온비드 부동산 물건목록 조회서비스」
+        https://www.data.go.kr/data/15157207/openapi.do
+- GitHub Actions(.github/workflows/gongmae.yml)가 매주 월요일 새벽에 자동 실행
+- 직접 실행:  ONBID_KEY=인증키 python scripts/fetch_gongmae.py
+- 위경도: 지번PNU로 카카오 주소검색 → data/gongmae/geocache.json 에 저장해 두고 재사용
+- 필요한 것: 파이썬 3.9+ (추가 설치 없음)
+"""
+import json, os, re, sys, time, urllib.parse, urllib.request
+from datetime import datetime, timezone, timedelta
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+OUT = os.path.join(ROOT, 'data', 'gongmae')
+ONBID_URL = 'https://apis.data.go.kr/B010003/OnbidRlstListSrvc2/getRlstCltrList2'
+# 재산유형: 압류·국유·기타일반·공유·금융권담보·유입·수탁·공공개발·파산 (불용품 제외)
+PRPT_CODES = '0007,0010,0005,0002,0003,0006,0008,0011,0013'
+KEEP_FILES = 12          # 최근 12주치만 보관
+ROWS = 1000
+
+KST = timezone(timedelta(hours=9))
+ONBID_KEY = os.environ.get('ONBID_KEY', '').strip()
+KAKAO_KEY = os.environ.get('KAKAO_REST_KEY', '').strip() or '665c3a3b10292afb05411a6cd25599da'
+
+
+def get_json(url, headers=None, tries=4):
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, headers=headers or {})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return json.loads(r.read().decode('utf-8'))
+        except Exception as e:  # noqa: BLE001
+            if i == tries - 1:
+                raise
+            print(f'  재시도 {i + 1}: {e}', file=sys.stderr)
+            time.sleep(3 * (i + 1))
+
+
+def find(d, key):
+    """중첩 dict 안에서 key를 찾아 반환 (응답 구조가 response/body 로 감싸였는지 여부와 무관하게)"""
+    if isinstance(d, dict):
+        if key in d:
+            return d[key]
+        for v in d.values():
+            r = find(v, key)
+            if r is not None:
+                return r
+    return None
+
+
+def fetch_all():
+    items = []
+    for pv in ('N', 'Y'):          # 수의계약 가능여부가 필수 조건이라 두 번 조회
+        page, total = 1, None
+        while True:
+            q = urllib.parse.urlencode({
+                'serviceKey': ONBID_KEY, 'pageNo': page, 'numOfRows': ROWS,
+                'resultType': 'json', 'prptDivCd': PRPT_CODES, 'pvctTrgtYn': pv,
+            }, safe=',')
+            d = get_json(f'{ONBID_URL}?{q}')
+            code = find(d, 'resultCode')
+            if code not in (None, '00', '0', '000'):
+                raise RuntimeError(f'온비드 오류: {code} {find(d, "resultMsg")}')
+            if find(d, 'returnReasonCode'):
+                raise RuntimeError(f'온비드 오류: {find(d, "returnAuthMsg")} ({find(d, "errMsg")})')
+            total = int(find(d, 'totalCount') or 0)
+            got = find(find(d, 'items') or {}, 'item') or []
+            if isinstance(got, dict):
+                got = [got]
+            items += got
+            print(f'  수의계약={pv} {page}페이지: {len(got)}건 (전체 {total})')
+            if not got or page * ROWS >= total:
+                break
+            page += 1
+            time.sleep(0.5)
+    return items
+
+
+def num(v):
+    try:
+        return float(str(v).replace(',', '').strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def ymdhm(s):
+    s = re.sub(r'\D', '', str(s or ''))
+    return f'{s[:4]}-{s[4:6]}-{s[6:8]} {s[8:10]}:{s[10:12]}' if len(s) >= 12 else (s or '')
+
+
+def normalize(it):
+    mn_txt = str(it.get('lowstBidPrcIndctCont') or '')
+    mn = num(re.sub(r'[^\d.]', '', mn_txt)) if re.search(r'\d', mn_txt) else None
+    ap = num(it.get('apslEvlAmt'))
+    return {
+        'id':  it.get('cltrMngNo') or '',
+        'cn':  it.get('pbctCdtnNo'),
+        'no':  it.get('onbidCltrno'),
+        'pb':  it.get('onbidPbancNo'),
+        'nm':  (it.get('onbidCltrNm') or '').strip(),
+        'kd':  it.get('prptDivNm') or '',
+        'u1':  it.get('cltrUsgLclsCtgrNm') or '',
+        'u2':  it.get('cltrUsgMclsCtgrNm') or '',
+        'u3':  it.get('cltrUsgSclsCtgrNm') or '',
+        'sd':  it.get('lctnSdnm') or '',
+        'sgg': it.get('lctnSggnm') or '',
+        'emd': it.get('lctnEmdNm') or '',
+        'ba':  num(it.get('bldSqms')),
+        'la':  num(it.get('landSqms')),
+        'ap':  int(ap) if ap else None,
+        'mn':  int(mn) if mn else None,
+        'mnt': None if mn else (mn_txt or None),      # '비공개' 등
+        'rt':  num(it.get('apslPrcCtrsLowstBidRto')) or (round(mn / ap * 100, 1) if ap and mn else None),
+        'uf':  it.get('usbdNft'),
+        'nsq': it.get('pbctNsq') or '',
+        'bs':  ymdhm(it.get('cltrBidBgngDt')),
+        'be':  ymdhm(it.get('cltrBidEndDt')),
+        'st':  it.get('pbctStatNm') or '',
+        'dm':  it.get('dspsMthodNm') or '',
+        'cp':  it.get('cptnMthodNm') or '',
+        'org': it.get('orgNm') or '',
+        'rq':  it.get('rqstOrgNm') or '',
+        'pv':  it.get('pvctTrgtYn') or '',
+        'sh':  it.get('alcYn') or '',
+        'bt':  it.get('batcBidYn') or '',
+        'img': it.get('thnlImgUrlAdr') or '',
+        'pnu': it.get('ltnoPnu') or '',
+    }
+
+
+def geocode(rows):
+    path = os.path.join(OUT, 'geocache.json')
+    cache = json.load(open(path, encoding='utf-8')) if os.path.exists(path) else {}
+    hdr = {'Authorization': f'KakaoAK {KAKAO_KEY}'}
+    new = miss = 0
+    for r in rows:
+        pnu = r['pnu']
+        key = pnu or r['nm']
+        if key in cache:
+            r['lat'], r['lon'] = cache[key] or (None, None)
+            continue
+        queries = []
+        if len(pnu) == 19:
+            bun, ji = int(pnu[11:15]), int(pnu[15:19])
+            jb = f"{'산' if pnu[10] == '2' else ''}{bun}{f'-{ji}' if ji else ''}"
+            # 물건명에서 지번까지 잘라 쓰면 '리' 단위 주소도 정확해짐
+            m = re.match(r'^(.*?\s산?\d+(?:-\d+)?)(?:\s|$)', r['nm'])
+            if m:
+                queries.append(m.group(1))
+            queries.append(f"{r['sd']} {r['sgg']} {r['emd']} {jb}")
+        else:
+            queries.append(r['nm'])
+        hit = None
+        for q in queries:
+            try:
+                d = get_json('https://dapi.kakao.com/v2/local/search/address.json?size=1&query='
+                             + urllib.parse.quote(q), hdr)
+            except Exception as e:  # noqa: BLE001
+                print('  카카오 오류', e, file=sys.stderr)
+                continue
+            doc = (d.get('documents') or [None])[0]
+            if doc:
+                hit = [round(float(doc['y']), 7), round(float(doc['x']), 7)]
+                break
+            time.sleep(0.05)
+        cache[key] = hit
+        r['lat'], r['lon'] = hit or (None, None)
+        new += 1
+        miss += hit is None
+        time.sleep(0.05)
+    json.dump(cache, open(path, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    print(f'위경도: 새로 조회 {new}건 (실패 {miss}건), 캐시 {len(cache)}건')
+
+
+def main():
+    if not ONBID_KEY:
+        sys.exit('ONBID_KEY 환경변수(공공데이터포털 인증키)가 필요합니다.')
+    os.makedirs(OUT, exist_ok=True)
+    raw = fetch_all()
+    rows, seen = [], set()
+    for it in raw:
+        r = normalize(it)
+        k = (r['id'], r['cn'])
+        if k in seen:
+            continue
+        seen.add(k)
+        rows.append(r)
+    # 같은 지번에 걸린 물건 수 (토지기상청의 '중복물건'과 같은 개념)
+    cnt = {}
+    for r in rows:
+        if r['pnu']:
+            cnt[r['pnu']] = cnt.get(r['pnu'], 0) + 1
+    for r in rows:
+        r['dup'] = cnt.get(r['pnu'], 1)
+    geocode(rows)
+
+    today = datetime.now(KST).strftime('%Y%m%d')
+    out = {'date': today, 'source': 'onbid', 'fetched_at': datetime.now(KST).isoformat(timespec='seconds'),
+           'count': len(rows), 'items': rows}
+    json.dump(out, open(os.path.join(OUT, f'{today}.json'), 'w', encoding='utf-8'),
+              ensure_ascii=False, separators=(',', ':'))
+
+    files = sorted([f for f in os.listdir(OUT) if re.fullmatch(r'\d{8}\.json', f)], reverse=True)
+    for old in files[KEEP_FILES:]:
+        os.remove(os.path.join(OUT, old))
+    index = []
+    for f in files[:KEEP_FILES]:
+        d = json.load(open(os.path.join(OUT, f), encoding='utf-8'))
+        index.append({'date': d['date'], 'count': d['count'], 'source': d.get('source', '')})
+    json.dump({'files': index}, open(os.path.join(OUT, 'index.json'), 'w', encoding='utf-8'),
+              ensure_ascii=False, indent=1)
+    print(f'저장 완료: {today}.json {len(rows)}건')
+
+
+if __name__ == '__main__':
+    main()
