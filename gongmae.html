@@ -72,6 +72,23 @@
   .toast.show { opacity:1; }
 
   #adv { background:#fafbfc; }
+  .sep { width:1px; height:20px; background:#d0d7e4; margin:0 2px; }
+
+  /* 용도 복수선택 패널 */
+  #usePanel { background:white; border-bottom:1px solid var(--border); max-height:46vh; overflow:auto; }
+  #usePanel.hide { display:none; }
+  .ut { width:100%; border-collapse:collapse; font-size:12.5px; }
+  .ut th, .ut td { border-bottom:1px solid var(--border); padding:8px 12px; vertical-align:middle; }
+  .ut th { width:170px; background:#f8fafc; text-align:left; font-weight:700; white-space:nowrap; border-right:1px solid var(--border); }
+  .ut label { cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
+  .ut .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:5px 12px; }
+  .ut .grid label { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ut .grid small { color:#9ca3af; font-size:11px; }
+  .ut input[type=checkbox] { width:15px; height:15px; accent-color:var(--blue); margin:0; }
+  .ut .head td { background:#fafbfc; }
+  .ut .foot { text-align:right; }
+  .ut .foot button { margin-left:6px; }
+  @media (max-width: 820px) { .ut th { width:110px; } .ut .grid { grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); } }
   #adv.hide { display:none; }
   @media (max-width: 820px) {
     body { display:block; height:auto; }
@@ -94,15 +111,21 @@
 </div>
 
 <div class="bar" id="filters">
-  <span class="chip" data-preset="r65">감정가 65% 이하</span>
-  <span class="chip" data-preset="r20">감정가 20% 이하</span>
-  <span class="chip" data-preset="home">아파트·다세대·오피스텔</span>
+  <span class="chip" data-type="apt">아파트</span>
+  <span class="chip" data-type="villa" title="다세대주택·연립주택·빌라">다세대</span>
+  <span class="chip" data-type="offi">오피스텔</span>
+  <span class="sep"></span>
+  <span class="chip" data-rate="80">감정가 80% 이하</span>
+  <span class="chip" data-rate="60">감정가 60% 이하</span>
+  <span class="chip" data-rate="40">감정가 40% 이하</span>
+  <span class="chip" data-rate="20">감정가 20% 이하</span>
+  <span class="sep"></span>
   <span class="chip" data-preset="bankrupt">파산공매</span>
   <button class="btn" id="advBtn">🔍 상세 필터 ▾</button>
 </div>
 <div class="bar" id="adv">
   <details class="dd" id="kdDD"><summary class="btn">재산구분 ▾</summary><div class="menu" id="kdMenu"></div></details>
-  <details class="dd" id="u2DD"><summary class="btn">용도 ▾</summary><div class="menu" id="u2Menu"></div></details>
+  <button class="btn" id="useBtn">용도 ▾</button>
   <select id="sdSel"><option value="">시도 전체</option></select>
   <select id="sggSel"><option value="">시군구 전체</option></select>
 
@@ -115,6 +138,7 @@
   <label class="grp"><input type="checkbox" id="noShare"> 지분 제외</label>
   <label class="grp"><input type="checkbox" id="noBatch"> 일괄입찰 제외</label>
 </div>
+<div id="usePanel" class="hide"></div>
 <div class="notice" id="notice" style="display:none"></div>
 
 <div class="main">
@@ -235,7 +259,7 @@ async function loadFile(date) {
 function buildOptions() {
   const count = key => { const m = new Map(); ALL.forEach(r => { const k = r[key] || '(없음)'; m.set(k, (m.get(k) || 0) + 1); }); return [...m.entries()].sort((a,b) => b[1]-a[1]); };
   $('kdMenu').innerHTML = count('kd').map(([k,n]) => `<label><input type="checkbox" value="${esc(k)}" ${sel.kd.has(k)?'checked':''}> ${esc(k)} <small style="color:#999">${n}</small></label>`).join('');
-  $('u2Menu').innerHTML = count('u3').map(([k,n]) => `<label><input type="checkbox" value="${esc(k)}" ${sel.u2.has(k)?'checked':''}> ${esc(k)} <small style="color:#999">${n}</small></label>`).join('');
+  renderUsePanel();
   const sds = count('sd').map(([k]) => k).filter(k => k !== '(없음)').sort((a,b) => a.localeCompare(b,'ko'));
   const cur = $('sdSel').value;
   $('sdSel').innerHTML = '<option value="">시도 전체</option>' + sds.map(s => `<option ${s===cur?'selected':''}>${esc(s)}</option>`).join('');
@@ -244,6 +268,53 @@ function buildOptions() {
   const curSt = $('stSel').value;
   $('stSel').innerHTML = '<option value="">공매상태 전체</option>' + sts.map(s => `<option ${s===curSt?'selected':''}>${esc(s)}</option>`).join('');
 }
+// ── 용도 복수선택 (그룹별 체크) ───────────────────────────────
+//  키 = 용도소분류(u3). 오피스텔은 주거용으로 묶음 (용도복합용건물 소속이지만 실제로 주거용으로 많이 씀)
+const USE_GROUPS = [
+  { name:'주거용',            test: r => r.u2 === '주거용건물' || r.u3 === '오피스텔' },
+  { name:'상업 · 업무용',      test: r => r.u2 === '상가용및업무용건물' || (r.u2 === '용도복합용건물' && r.u3 !== '오피스텔') },
+  { name:'산업 · 특수용',      test: r => r.u2 === '산업용및기타특수용건물' },
+  { name:'토지',              test: r => r.u2 === '토지' },
+  { name:'기타',              test: () => true },
+];
+const useKey = r => r.u3 || r.u2 || '(없음)';
+let USE_TREE = [];   // [{name, items:[[key,count]]}]
+function renderUsePanel() {
+  const groups = USE_GROUPS.map(g => ({ name:g.name, m:new Map() }));
+  ALL.forEach(r => {
+    const gi = USE_GROUPS.findIndex(g => g.test(r));
+    const m = groups[gi].m, k = useKey(r);
+    m.set(k, (m.get(k) || 0) + 1);
+  });
+  USE_TREE = groups.filter(g => g.m.size).map(g => ({ name:g.name, items:[...g.m.entries()].sort((a,b) => b[1]-a[1]) }));
+  const total = ALL.length;
+  $('usePanel').innerHTML = `<table class="ut">
+    <tr class="head"><th>물건종류 복수선택</th><td><label><input type="checkbox" data-all ${sel.u2.size ? '' : 'checked'}> <b>전체보기</b> <small style="color:#9ca3af">${total.toLocaleString('ko-KR')}</small></label></td></tr>
+    ${USE_TREE.map((g, gi) => {
+      const n = g.items.reduce((a, [, c]) => a + c, 0);
+      return `<tr><th><label><input type="checkbox" data-group="${gi}"> ${esc(g.name)} <small style="color:#9ca3af;font-weight:400">${n.toLocaleString('ko-KR')}</small></label></th>
+        <td><div class="grid">${g.items.map(([k, c]) =>
+          `<label title="${esc(k)}"><input type="checkbox" value="${esc(k)}" ${sel.u2.has(k) ? 'checked' : ''}> ${esc(k)} <small>${c.toLocaleString('ko-KR')}</small></label>`).join('')}</div></td></tr>`;
+    }).join('')}
+    <tr><td colspan="2" class="foot"><button class="btn" id="useClear">선택 해제</button><button class="btn on" id="useClose">닫기</button></td></tr>
+  </table>`;
+  syncUsePanel();
+}
+function syncUsePanel() {
+  const p = $('usePanel');
+  const all = p.querySelector('[data-all]');
+  if (all) all.checked = sel.u2.size === 0;
+  USE_TREE.forEach((g, gi) => {
+    const gb = p.querySelector(`[data-group="${gi}"]`);
+    if (!gb) return;
+    const on = g.items.filter(([k]) => sel.u2.has(k)).length;
+    gb.checked = on > 0 && on === g.items.length;
+    gb.indeterminate = on > 0 && on < g.items.length;
+  });
+  $('useBtn').textContent = sel.u2.size ? `용도 (${sel.u2.size}) ▾` : '용도 ▾';
+  $('useBtn').classList.toggle('on', sel.u2.size > 0);
+}
+
 function buildSgg() {
   const sd = $('sdSel').value, cur = $('sggSel').value;
   const list = [...new Set(ALL.filter(r => !sd || r.sd === sd).map(r => r.sgg).filter(Boolean))].sort((a,b) => a.localeCompare(b,'ko'));
@@ -251,7 +322,13 @@ function buildSgg() {
 }
 
 // ── 필터 ───────────────────────────────────────────────────────
-const HOME = /아파트|다세대|연립|오피스텔|도시형|빌라/;
+const TYPE_TEST = {
+  apt:   r => r.u3 === '아파트',
+  villa: r => /다세대|연립|빌라/.test(r.u3 || ''),
+  offi:  r => r.u3 === '오피스텔',
+};
+const types = new Set();
+let rateMax = null;   // 감정가 대비 최저가 비율 상한 (80/60/40/20)
 function applyFilters(redrawMap = true) {
   const q = $('q').value.trim().toLowerCase();
   const eok = id => { const v = parseFloat($(id).value); return isNaN(v) ? null : v * 1e8; };
@@ -264,7 +341,7 @@ function applyFilters(redrawMap = true) {
   PRE_BOUNDS = ALL.filter(r => {
     if (q && !q.split(/\s+/).every(w => r._s.includes(w))) return false;
     if (sel.kd.size && !sel.kd.has(r.kd || '(없음)')) return false;
-    if (sel.u2.size && !sel.u2.has(r.u3 || '(없음)')) return false;
+    if (sel.u2.size && !sel.u2.has(useKey(r))) return false;
     if (sd && r.sd !== sd) return false;
     if (sgg && r.sgg !== sgg) return false;
     if (st && r.st !== st) return false;
@@ -278,9 +355,8 @@ function applyFilters(redrawMap = true) {
     if (bsTo && !(r.bs && r.bs.slice(0,10) <= bsTo)) return false;
     if (noShare && r.sh === 'Y') return false;
     if (noBatch && r.bt === 'Y') return false;
-    if (preset.has('r65') && !(r.rt != null && r.rt <= 65)) return false;
-    if (preset.has('r20') && !(r.rt != null && r.rt <= 20)) return false;
-    if (preset.has('home') && !HOME.test(`${r.u3} ${r.u2}`)) return false;
+    if (types.size && ![...types].some(t => TYPE_TEST[t](r))) return false;
+    if (rateMax != null && !(r.rt != null && r.rt <= rateMax)) return false;
     if (preset.has('bankrupt') && r.kd !== '파산자산') return false;
     return true;
   });
@@ -406,7 +482,32 @@ $('q').addEventListener('keydown', async e => {
 ['apMin','apMax','mnMin','mnMax','rtMax','ufMin','bsFrom','bsTo','stSel','sggSel','noShare','noBatch'].forEach(id => $(id).addEventListener('change', () => applyFilters()));
 $('sdSel').addEventListener('change', () => { $('sggSel').value = ''; buildSgg(); applyFilters(); });
 $('kdMenu').addEventListener('change', e => { e.target.checked ? sel.kd.add(e.target.value) : sel.kd.delete(e.target.value); applyFilters(); });
-$('u2Menu').addEventListener('change', e => { e.target.checked ? sel.u2.add(e.target.value) : sel.u2.delete(e.target.value); applyFilters(); });
+$('useBtn').addEventListener('click', () => { $('usePanel').classList.toggle('hide'); setTimeout(() => map.invalidateSize(), 50); });
+$('usePanel').addEventListener('change', e => {
+  const t = e.target;
+  if (t.hasAttribute('data-all')) { sel.u2.clear(); renderUsePanel(); }
+  else if (t.hasAttribute('data-group')) {
+    USE_TREE[+t.dataset.group].items.forEach(([k]) => t.checked ? sel.u2.add(k) : sel.u2.delete(k));
+    renderUsePanel();
+  } else { t.checked ? sel.u2.add(t.value) : sel.u2.delete(t.value); syncUsePanel(); }
+  applyFilters();
+});
+$('usePanel').addEventListener('click', e => {
+  if (e.target.id === 'useClear') { sel.u2.clear(); renderUsePanel(); applyFilters(); }
+  if (e.target.id === 'useClose') { $('usePanel').classList.add('hide'); setTimeout(() => map.invalidateSize(), 50); }
+});
+document.querySelectorAll('[data-type]').forEach(c => c.addEventListener('click', () => {
+  const k = c.dataset.type;
+  types.has(k) ? types.delete(k) : types.add(k);
+  c.classList.toggle('on', types.has(k));
+  applyFilters();
+}));
+document.querySelectorAll('[data-rate]').forEach(c => c.addEventListener('click', () => {
+  const v = +c.dataset.rate;
+  rateMax = rateMax === v ? null : v;
+  document.querySelectorAll('[data-rate]').forEach(x => x.classList.toggle('on', +x.dataset.rate === rateMax));
+  applyFilters();
+}));
 document.addEventListener('click', e => document.querySelectorAll('details.dd[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }));
 document.querySelectorAll('[data-preset]').forEach(c => c.addEventListener('click', () => {
   const k = c.dataset.preset;
@@ -432,8 +533,9 @@ $('resetBtn').addEventListener('click', () => {
   ['q','apMin','apMax','mnMin','mnMax','rtMax','ufMin','bsFrom','bsTo'].forEach(id => $(id).value = '');
   ['sdSel','sggSel','stSel'].forEach(id => $(id).value = '');
   $('noShare').checked = $('noBatch').checked = false;
-  sel.kd.clear(); sel.u2.clear(); preset.clear();
-  document.querySelectorAll('[data-preset]').forEach(c => c.classList.remove('on'));
+  sel.kd.clear(); sel.u2.clear(); preset.clear(); types.clear(); rateMax = null;
+  document.querySelectorAll('[data-preset],[data-type],[data-rate]').forEach(c => c.classList.remove('on'));
+  renderUsePanel();
   document.querySelectorAll('.menu input').forEach(i => i.checked = false);
   buildSgg(); applyFilters();
 });
