@@ -69,6 +69,8 @@
   .pop .go { background:var(--blue); color:white; }
   .pop .ob { background:#f1f5f9; color:var(--text); }
   .pop .tk { background:#fff7ed; color:#9a3412; }
+  #pvoChip.on { background:#dcfce7; border-color:#16a34a; color:#166534; }
+  .pvo-badge { display:inline-block; padding:1px 7px; border-radius:10px; font-size:11px; font-weight:700; background:#dcfce7; color:#166534; }
   .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#111827; color:white; padding:9px 16px; border-radius:8px; font-size:12px; font-weight:600; z-index:5000; opacity:0; transition:opacity .2s; pointer-events:none; }
   .toast.show { opacity:1; }
 
@@ -122,6 +124,7 @@
   <span class="chip" data-rate="20">감정가 20% 이하</span>
   <span class="sep"></span>
   <span class="chip" data-preset="bankrupt">파산공매</span>
+  <span class="chip" id="pvoChip" title="입찰 회차가 끝나 수의계약으로만 살 수 있는 물건도 함께 보기">＋ 수의계약 물건</span>
   <button class="btn" id="advBtn">🔍 상세 필터 ▾</button>
 </div>
 <div class="bar" id="adv">
@@ -191,7 +194,7 @@ const markers = new Map();
 map.on('moveend', () => { if (mapOnly) applyFilters(false); });
 
 function pinIcon(r) {
-  const c = r.kd === '파산자산' ? '#dc2626' : (r.rt != null && r.rt <= 50) ? '#f59e0b' : '#1a56db';
+  const c = r.pvo ? '#16a34a' : r.kd === '파산자산' ? '#dc2626' : (r.rt != null && r.rt <= 50) ? '#f59e0b' : '#1a56db';
   return L.divIcon({ className:'', iconSize:[22,30], iconAnchor:[11,30], popupAnchor:[0,-26],
     html:`<svg width="22" height="30" viewBox="0 0 22 30"><path d="M11 0C5 0 0 5 0 11c0 8 11 19 11 19s11-11 11-19C22 5 17 0 11 0z" fill="${c}"/><circle cx="11" cy="11" r="4.2" fill="white"/></svg>` });
 }
@@ -210,7 +213,10 @@ function popupHtml(r) {
       <div style="color:#6b7280;font-size:11px;margin-bottom:2px">다음 회차 예정</div>
       ${r.rd.slice(0,4).map(x => `<div class="row"><span>${esc(x[0])} ${x[1] ? esc(x[1].slice(5,10)) : '(일정 미정)'}</span><span>${x[2] != null ? won(x[2]) + '원' : '-'}</span></div>`).join('')}
     </div>` : ''}
-    <div class="row"><span>입찰기간</span><span>${esc(r.bs || '-')} ~ ${esc((r.be || '').slice(5))}</span></div>
+    ${r.pvo
+      ? `<div style="margin:4px 0;padding:6px 8px;background:#f0fdf4;border-radius:6px;color:#166534">🤝 <b>수의계약 가능</b> — 입찰 회차가 끝나 담당기관과 바로 계약할 수 있는 물건입니다 (가격·조건은 담당기관 확인)</div>
+         <div class="row"><span>마지막 입찰</span><span>${esc(r.bs || '-')} ~ ${esc((r.be || '').slice(5))}</span></div>`
+      : `<div class="row"><span>입찰기간</span><span>${esc(r.bs || '-')} ~ ${esc((r.be || '').slice(5))}</span></div>`}
     ${r.org ? `<div class="row"><span>담당</span><span>${esc(r.org)}</span></div>` : ''}
     ${r.sh === 'Y' ? `<div style="color:#dc2626;font-weight:700;margin-top:4px">⚠ 지분 물건</div>` : ''}
     ${r.ga ? `<div style="color:#92400e;margin-top:4px">📍 지번이 없는 물건이라 동네 중심에 대략 표시했습니다</div>` : ''}
@@ -245,7 +251,7 @@ async function loadIndex() {
   const r = await fetch('data/gongmae/index.json?t=' + Date.now(), { cache:'no-store' });
   const idx = await r.json();
   $('fileSel').innerHTML = idx.files.map(f =>
-    `<option value="${f.date}">${f.date.slice(0,4)}-${f.date.slice(4,6)}-${f.date.slice(6)} 수집 · ${Number(f.count).toLocaleString('ko-KR')}건${f.source === 'sample' ? ' (시험용)' : ''}</option>`).join('');
+    `<option value="${f.date}">${f.date.slice(0,4)}-${f.date.slice(4,6)}-${f.date.slice(6)} 수집 · 입찰 ${Number(f.count - (f.pvo || 0)).toLocaleString('ko-KR')}건${f.pvo ? ` + 수의계약 ${Number(f.pvo).toLocaleString('ko-KR')}건` : ''}${f.source === 'sample' ? ' (시험용)' : ''}</option>`).join('');
   if (idx.files.length) await loadFile(idx.files[0].date);
 }
 
@@ -332,7 +338,8 @@ const TYPE_TEST = {
   offi:  r => r.u3 === '오피스텔',
 };
 const types = new Set();
-let rateMax = null;   // 감정가 대비 최저가 비율 상한 (80/60/40/20)
+let rateMax = null;
+let showPvo = false;  // 수의계약만 가능한 물건 보기   // 감정가 대비 최저가 비율 상한 (80/60/40/20)
 function applyFilters(redrawMap = true) {
   const q = $('q').value.trim().toLowerCase();
   const eok = id => { const v = parseFloat($(id).value); return isNaN(v) ? null : v * 1e8; };
@@ -344,6 +351,7 @@ function applyFilters(redrawMap = true) {
 
   PRE_BOUNDS = ALL.filter(r => {
     if (q && !q.split(/\s+/).every(w => r._s.includes(w))) return false;
+    if (r.pvo && !showPvo && st !== '수의계약가능') return false;
     if (sel.kd.size && !sel.kd.has(r.kd || '(없음)')) return false;
     if (sel.u2.size && !sel.u2.has(useKey(r))) return false;
     if (sd && r.sd !== sd) return false;
@@ -409,7 +417,7 @@ function renderTable() {
       <td class="num">${r.la ?? ''}</td>
       <td>${esc(r.bs || '')}</td>
       <td>${esc(r.be || '')}</td>
-      <td>${esc(r.st || '')}</td>
+      <td>${r.pvo ? '<span class="pvo-badge">수의계약</span>' : esc(r.st || '')}</td>
       <td class="num">${r.dup ?? ''}</td>
     </tr>`).join('');
   $('more').innerHTML = VIEW.length > shown
@@ -537,6 +545,11 @@ $('usePanel').addEventListener('click', e => {
   if (e.target.id === 'useClear') { sel.u2.clear(); renderUsePanel(); applyFilters(); }
   if (e.target.id === 'useClose') { $('usePanel').classList.add('hide'); setTimeout(() => map.invalidateSize(), 50); }
 });
+$('pvoChip').addEventListener('click', () => {
+  showPvo = !showPvo;
+  $('pvoChip').classList.toggle('on', showPvo);
+  applyFilters();
+});
 document.querySelectorAll('[data-type]').forEach(c => c.addEventListener('click', () => {
   const k = c.dataset.type;
   types.has(k) ? types.delete(k) : types.add(k);
@@ -575,6 +588,7 @@ $('resetBtn').addEventListener('click', () => {
   ['sdSel','sggSel','stSel'].forEach(id => $(id).value = '');
   $('noShare').checked = $('noBatch').checked = false;
   sel.kd.clear(); sel.u2.clear(); preset.clear(); types.clear(); rateMax = null;
+  showPvo = false; $('pvoChip').classList.remove('on');
   document.querySelectorAll('[data-preset],[data-type],[data-rate]').forEach(c => c.classList.remove('on'));
   renderUsePanel();
   document.querySelectorAll('.menu input').forEach(i => i.checked = false);

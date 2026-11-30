@@ -199,7 +199,9 @@ def main():
     raw = fetch_all()
     # API는 물건 하나의 회차(1·2·3회차…)를 각각 한 줄씩 줌 → 물건별로 묶어 '현재 회차' 한 줄만 남김
     #  · 현재 회차 = 일정이 잡힌(2999년 = 미정 제외) 입찰준비중/입찰진행중 회차 중 가장 빠른 것
-    #  · 진행 회차가 없는 물건(수의계약만 가능, 입찰마감 등)은 제외
+    #  · 진행 회차가 없고 '수의계약가능'인 물건은 마지막 회차 한 줄을 남기고 pvo=1 로 표시
+    #    (화면에서 「수의계약 물건」 버튼을 켰을 때만 보임)
+    #  · 그 외(입찰마감만 남은 물건 등)는 제외
     groups, seen = {}, set()
     for it in raw:
         r = normalize(it)
@@ -209,19 +211,28 @@ def main():
         seen.add(k)
         groups.setdefault(r['id'], []).append(r)
     rows = []
+    n_of = lambda r: int(re.sub(r'\D', '', r['nsq']) or 0)  # noqa: E731
+    n_pvo = 0
     for rs in groups.values():
         active = [r for r in rs if r['bs'] and not r['bs'].startswith('2999')
                   and r['st'] in ('입찰준비중', '입찰진행중')]
         if not active:
+            pvs = [r for r in rs if r['st'] == '수의계약가능']
+            if pvs:
+                last = dict(max(pvs, key=lambda r: (n_of(r), r['bs'] or '')))
+                last['pvo'] = 1
+                last['pv'] = 'Y'
+                last['rd'] = []
+                rows.append(last)
+                n_pvo += 1
             continue
         cur = dict(min(active, key=lambda r: r['bs']))
-        n_of = lambda r: int(re.sub(r'\D', '', r['nsq']) or 0)  # noqa: E731
         later = sorted([r for r in rs if n_of(r) > n_of(cur)], key=n_of)[:6]
         # 다음 회차 예정: [회차, 입찰시작(미정이면 ''), 최저입찰가]
         cur['rd'] = [[r['nsq'], '' if r['bs'].startswith('2999') else r['bs'], r['mn']] for r in later]
         cur['pv'] = 'Y' if any(r['pv'] == 'Y' for r in rs) else cur['pv']
         rows.append(cur)
-    print(f'원본 {len(raw)}줄 → 물건 {len(groups)}개 → 진행 중 {len(rows)}건')
+    print(f'원본 {len(raw)}줄 → 물건 {len(groups)}개 → 입찰 진행 {len(rows) - n_pvo}건 + 수의계약만 {n_pvo}건')
     # 같은 지번에 걸린 물건 수 (토지기상청의 '중복물건'과 같은 개념)
     cnt = {}
     for r in rows:
@@ -248,7 +259,8 @@ def main():
     index = []
     for f in files[:KEEP_FILES]:
         d = json.load(open(os.path.join(OUT, f), encoding='utf-8'))
-        index.append({'date': d['date'], 'count': d['count'], 'source': d.get('source', '')})
+        index.append({'date': d['date'], 'count': d['count'], 'source': d.get('source', ''),
+                      'pvo': sum(1 for x in d['items'] if x.get('pvo'))})
     json.dump({'files': index}, open(os.path.join(OUT, 'index.json'), 'w', encoding='utf-8'),
               ensure_ascii=False, indent=1)
     print(f'저장 완료: {today}.json {len(rows)}건')

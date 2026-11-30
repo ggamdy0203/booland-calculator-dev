@@ -15,7 +15,7 @@ concurrency:
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 90   # 첫 실행은 위경도 조회(약 7천 건) 때문에 오래 걸림, 이후엔 캐시로 몇 분
+    timeout-minutes: 240  # 새 물건이 많으면 위경도 조회로 오래 걸림 (보통은 캐시로 몇 분)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
