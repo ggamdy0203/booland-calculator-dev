@@ -1,0 +1,1785 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>부동산 실거래가 조회</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<style>
+:root {
+  --primary:#2563eb; --primary-dark:#1d4ed8; --bg:#f1f5f9; --card:#fff;
+  --border:#e2e8f0; --text:#1e293b; --muted:#64748b;
+  --red:#ef4444; --green:#22c55e; --yellow:#f59e0b; --sidebar:260px;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:'Apple SD Gothic Neo',sans-serif;background:var(--bg);color:var(--text);font-size:14px;display:flex;flex-direction:column;height:100vh;overflow:hidden;}
+
+/* Header */
+.hdr{background:var(--primary);color:#fff;padding:10px 18px;display:flex;align-items:center;gap:10px;flex-shrink:0;z-index:1000;}
+.hdr h1{font-size:16px;font-weight:700;}
+.hdr .sub{font-size:11px;opacity:.75;}
+
+/* Body layout */
+.body-wrap{display:flex;flex:1;overflow:hidden;}
+
+/* Sidebar */
+.sidebar{width:var(--sidebar);background:var(--card);border-right:1px solid var(--border);overflow-y:auto;flex-shrink:0;padding:14px 12px;display:flex;flex-direction:column;gap:14px;}
+.sb-label{font-size:11px;font-weight:700;color:var(--muted);margin-bottom:5px;text-transform:uppercase;letter-spacing:.04em;}
+.sb-row{display:flex;flex-direction:column;gap:4px;}
+
+/* Checkbox group */
+.cb-wrap{display:flex;flex-wrap:wrap;gap:4px 10px;}
+.cb-wrap label{display:flex;align-items:center;gap:4px;cursor:pointer;font-size:13px;}
+.cb-wrap input[type=checkbox]{accent-color:var(--primary);width:14px;height:14px;}
+.all-btn{padding:2px 8px;font-size:11px;border:1px solid var(--border);border-radius:4px;background:#f8fafc;color:var(--primary);font-weight:700;cursor:pointer;margin-bottom:4px;width:fit-content;}
+.all-btn:hover{background:#eff6ff;}
+
+/* Select / Input */
+select,input[type=text],input[type=number],input[type=password]{
+  width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:#fff;color:var(--text);}
+select:focus,input:focus{outline:2px solid var(--primary);outline-offset:1px;}
+
+/* Area row */
+.range-row{display:flex;gap:4px;align-items:center;}
+.range-row input{width:70px;}
+.range-row span{color:var(--muted);font-size:12px;}
+.unit-toggle{display:flex;gap:0;margin-bottom:4px;}
+.unit-btn{padding:3px 10px;font-size:11px;border:1px solid var(--border);background:#f8fafc;cursor:pointer;color:var(--muted);}
+.unit-btn:first-child{border-radius:4px 0 0 4px;}
+.unit-btn:last-child{border-radius:0 4px 4px 0;}
+.unit-btn.active{background:var(--primary);color:#fff;border-color:var(--primary);}
+
+/* Period radio */
+.period-opts{display:flex;gap:10px;margin-bottom:6px;}
+.period-opts label{display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;}
+
+/* Buttons */
+.btn-search{padding:9px;background:var(--primary);color:#fff;border:none;border-radius:7px;font-size:14px;font-weight:700;cursor:pointer;width:100%;}
+.btn-search:hover{background:var(--primary-dark);}
+.btn-search:disabled{background:#94a3b8;cursor:not-allowed;}
+.btn-reset{padding:7px;background:#f8fafc;color:var(--muted);border:1px solid var(--border);border-radius:7px;font-size:13px;cursor:pointer;width:100%;}
+.btn-reset:hover{background:var(--bg);}
+
+/* Progress */
+.prog-wrap{display:none;}
+.prog-bar{height:3px;background:#e2e8f0;border-radius:2px;overflow:hidden;margin-top:6px;}
+.prog-fill{height:100%;background:var(--primary);transition:width .3s;}
+.prog-txt{font-size:11px;color:var(--muted);text-align:center;margin-top:3px;}
+
+/* API key inputs */
+.key-row{display:flex;gap:4px;}
+.key-row input{flex:1;}
+.key-row button{padding:6px 10px;background:var(--primary);color:#fff;border:none;border-radius:5px;font-size:12px;cursor:pointer;white-space:nowrap;}
+.key-status{font-size:11px;margin-top:3px;}
+.key-status.ok{color:var(--green);}
+.key-status.err{color:var(--red);}
+.key-saved-row{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--green);}
+.key-edit-btn{padding:2px 7px;font-size:11px;border:1px solid var(--border);border-radius:4px;background:#f8fafc;color:var(--muted);cursor:pointer;}
+.key-edit-btn:hover{background:var(--bg);}
+.filter-sep{border:none;border-top:1px solid var(--border);margin:8px 0 10px;}
+.bname-chip.dtype-매매.active{border-color:#16a34a;background:#f0fdf4;color:#16a34a;}
+.bname-chip.dtype-전세.active{border-color:#ea580c;background:#fff7ed;color:#ea580c;}
+.bname-chip.dtype-월세.active{border-color:#be123c;background:#fff1f2;color:#be123c;}
+/* 경매 분석 박스 */
+.auc-box{background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:11px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
+.auc-label{font-size:12px;font-weight:700;color:#92400e;white-space:nowrap;}
+.auc-inp-row{display:flex;align-items:center;gap:6px;font-size:12px;color:#78350f;}
+.auc-inp-row input{width:70px;padding:4px 6px;border:1px solid #fde68a;border-radius:5px;font-size:12px;background:#fff;text-align:right;}
+.auc-divider{width:1px;height:32px;background:#fde68a;flex-shrink:0;}
+.auc-result{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:90px;}
+.auc-result .ar-lbl{font-size:10px;color:#92400e;}
+.auc-result .ar-val{font-size:14px;font-weight:700;color:#d97706;white-space:nowrap;}
+
+/* Main area */
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+
+/* Tabs */
+.tab-bar{display:flex;gap:0;border-bottom:2px solid var(--border);background:var(--card);flex-shrink:0;}
+.tab-btn{padding:10px 22px;font-size:13px;font-weight:600;cursor:pointer;border:none;background:none;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-2px;}
+.tab-btn.active{color:var(--primary);border-bottom-color:var(--primary);}
+
+/* Map tab */
+#mapPane{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+#leafletMap{flex:1;}
+
+/* Map legend */
+.map-legend{position:absolute;bottom:30px;right:10px;z-index:1000;background:rgba(255,255,255,.95);border:1px solid var(--border);border-radius:8px;padding:10px 14px;font-size:12px;}
+.legend-item{display:flex;align-items:center;gap:6px;margin-bottom:4px;}
+.legend-item:last-child{margin-bottom:0;}
+.legend-dot{width:12px;height:12px;border-radius:50%;flex-shrink:0;}
+
+/* 구역 선택 컨트롤 */
+.area-ctrl{position:absolute;top:66px;right:10px;z-index:1000;display:flex;flex-direction:column;gap:6px;align-items:flex-end;}
+.area-btn{display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border-radius:7px;border:1.5px solid #2563eb;background:#fff;color:#2563eb;font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.15);white-space:nowrap;transition:background .15s,color .15s;}
+.area-btn:hover{background:#eff6ff;}
+.area-btn.drawing{background:#f59e0b;border-color:#d97706;color:#fff;}
+.area-btn.clear-btn{border-color:#ef4444;color:#ef4444;font-size:11px;padding:5px 10px;}
+.area-btn.clear-btn:hover{background:#fef2f2;}
+.area-info{background:rgba(37,99,235,.9);color:#fff;font-size:11px;font-weight:600;padding:4px 10px;border-radius:6px;white-space:nowrap;}
+
+/* 지도 레이어 토글 (네이버 스타일) */
+.map-layer-toggle{position:absolute;top:10px;right:10px;z-index:1001;display:flex;border-radius:7px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.3);border:2px solid white;}
+.map-layer-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;width:54px;height:44px;border:none;cursor:pointer;font-size:10px;font-weight:700;gap:2px;transition:all .15s;}
+.map-layer-btn.active{outline:3px solid #2563eb;outline-offset:-1px;z-index:1;}
+.map-layer-btn .l-ico{font-size:16px;line-height:1;}
+
+/* Data tab */
+#dataPane{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:12px;}
+
+/* Summary cards */
+.sum-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
+.sum-card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:12px 14px;text-align:center;}
+.sum-card .s-lbl{font-size:11px;color:var(--muted);margin-bottom:4px;}
+.sum-card .s-val{font-size:17px;font-weight:700;}
+
+/* Building name filter */
+.bname-panel{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:12px 14px;}
+.bname-hdr{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;}
+.bname-hdr .title{font-size:12px;font-weight:700;color:var(--muted);}
+.bname-search-inp{padding:5px 8px;border:1px solid var(--border);border-radius:5px;font-size:12px;width:160px;}
+.bname-chips{display:flex;flex-wrap:wrap;gap:5px;}
+.bname-chip{display:flex;align-items:center;gap:3px;padding:3px 9px;border-radius:15px;border:1.5px solid var(--border);background:#f8fafc;font-size:12px;cursor:pointer;user-select:none;}
+.bname-chip.active{border-color:var(--primary);background:#eff6ff;color:var(--primary);font-weight:600;}
+.bname-chip input[type=checkbox]{accent-color:var(--primary);width:12px;height:12px;}
+
+/* Toolbar */
+.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.cnt-badge{font-size:13px;color:var(--muted);}
+.cnt-badge b{color:var(--text);}
+.btn-excel{padding:6px 14px;background:#16a34a;color:#fff;border:none;border-radius:6px;font-size:12px;cursor:pointer;font-weight:600;}
+.btn-excel:hover{background:#15803d;}
+
+/* Table */
+.tbl-wrap{overflow-x:auto;background:var(--card);border:1px solid var(--border);border-radius:8px;}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+thead th{background:#f8fafc;color:var(--muted);font-weight:600;padding:9px 10px;border-bottom:2px solid var(--border);white-space:nowrap;cursor:pointer;user-select:none;position:sticky;top:0;z-index:1;}
+thead th:hover{background:#f1f5f9;}
+thead th.sorted .si{color:var(--primary);opacity:1;}
+.si{margin-left:3px;opacity:.4;font-size:10px;}
+tbody tr:hover{background:#f8fafc;}
+tbody td{padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap;}
+.tag{display:inline-block;padding:1px 7px;border-radius:4px;font-size:11px;font-weight:600;}
+.tag-apt{background:#f0fdf4;color:#15803d;}
+.tag-sh{background:#f5f3ff;color:#6d28d9;}
+.tag-comm{background:#fff7ed;color:#c2410c;}
+.tag-offi{background:#eff6ff;color:#2563eb;}
+.tag-villa{background:#fdf4ff;color:#7c3aed;}
+.tag-sale{background:#f0fdf4;color:#16a34a;}
+.tag-jeonse{background:#fff7ed;color:#ea580c;}
+.tag-monthly{background:#fff1f2;color:#be123c;}
+
+/* Pagination */
+.pagination{display:flex;justify-content:center;align-items:center;gap:5px;flex-wrap:wrap;}
+.pagination button{padding:5px 10px;border:1px solid var(--border);background:#fff;border-radius:5px;cursor:pointer;font-size:12px;}
+.pagination button:hover{background:var(--bg);}
+.pagination button.active{background:var(--primary);color:#fff;border-color:var(--primary);}
+.pagination button:disabled{opacity:.4;cursor:not-allowed;}
+
+/* Empty / initial */
+.state-box{padding:60px 20px;text-align:center;color:var(--muted);}
+.state-box .ico{font-size:36px;margin-bottom:10px;}
+
+/* Popup */
+.lf-popup{font-size:12px;line-height:1.6;min-width:240px;max-height:300px;overflow-y:auto;}
+.lf-popup b{font-size:13px;}
+.popup-tbl{width:100%;border-collapse:collapse;font-size:11px;margin-top:4px;}
+.popup-tbl thead tr{position:sticky;top:0;background:#fff;z-index:1;}
+.popup-tbl th{padding:3px 5px;border-bottom:2px solid #e2e8f0;color:#64748b;font-weight:600;white-space:nowrap;}
+.popup-tbl td{padding:3px 5px;border-bottom:1px solid #f1f5f9;white-space:nowrap;}
+</style>
+</head>
+<body>
+
+<div class="hdr">
+  <div>
+    <h1>🏢 부동산 실거래가 조회</h1>
+    <div class="sub">국토교통부 실거래가 공개시스템 (data.go.kr)</div>
+  </div>
+</div>
+
+<div class="body-wrap">
+
+  <!-- ── Sidebar ── -->
+  <div class="sidebar">
+
+    <!-- 건물 유형 -->
+    <div class="sb-row">
+      <div class="sb-label">건물 유형</div>
+      <button class="all-btn" onclick="toggleAll('btype')">모두선택</button>
+      <div class="cb-wrap" id="btype-group">
+        <label><input type="checkbox" name="btype" value="offi" checked> 오피스텔</label>
+        <label><input type="checkbox" name="btype" value="villa" checked> 연립다세대</label>
+        <label><input type="checkbox" name="btype" value="sh"> 단독/다가구</label>
+        <label><input type="checkbox" name="btype" value="comm"> 상가</label>
+      </div>
+    </div>
+
+    <!-- 거래 유형 -->
+    <div class="sb-row">
+      <div class="sb-label">거래 유형</div>
+      <button class="all-btn" onclick="toggleAll('dtype')">모두선택</button>
+      <div class="cb-wrap" id="dtype-group">
+        <label><input type="checkbox" name="dtype" value="sale" checked> 매매</label>
+        <label><input type="checkbox" name="dtype" value="jeonse" checked> 전세</label>
+        <label><input type="checkbox" name="dtype" value="monthly" checked> 월세</label>
+      </div>
+    </div>
+
+    <!-- 지역 선택 -->
+    <div class="sb-row">
+      <div class="sb-label">지역 선택</div>
+      <div style="display:flex;flex-direction:column;gap:5px;">
+        <select id="sidoSel" onchange="onSidoChange()"><option value="">시·도</option></select>
+        <select id="sigunguSel" onchange="onSigunguChange()"><option value="">시·군·구</option></select>
+        <select id="dongSel" onchange="onDongChange()">
+          <option value="">읍·면·동 전체</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- 건축년도 -->
+    <div class="sb-row">
+      <div class="sb-label">건축년도</div>
+      <div class="range-row">
+        <input type="number" id="buildFrom" placeholder="예) 2000" style="width:90px;">
+        <span>~</span>
+        <input type="number" id="buildTo" placeholder="예) 2025" style="width:90px;">
+      </div>
+    </div>
+
+    <!-- 전용면적 -->
+    <div class="sb-row">
+      <div class="sb-label">전용면적</div>
+      <div class="unit-toggle">
+        <button class="unit-btn active" id="unitM2" onclick="setUnit('m2')">㎡</button>
+        <button class="unit-btn" id="unitPy" onclick="setUnit('py')">평</button>
+      </div>
+      <div class="range-row">
+        <input type="number" id="areaMin" placeholder="최소" style="width:80px;">
+        <span>~</span>
+        <input type="number" id="areaMax" placeholder="최대" style="width:80px;">
+      </div>
+      <div style="font-size:11px;color:var(--muted);margin-top:2px;" id="areaHint"></div>
+    </div>
+
+    <!-- 거래 기간 -->
+    <div class="sb-row">
+      <div class="sb-label">거래 기간</div>
+      <div class="period-opts">
+        <label><input type="radio" name="periodMode" value="recent" checked onchange="onPeriodMode()"> 최근</label>
+        <label><input type="radio" name="periodMode" value="custom" onchange="onPeriodMode()"> 기간 설정</label>
+      </div>
+      <div id="recentPanel">
+        <select id="recentSel">
+          <option value="6">6개월</option>
+          <option value="12" selected>1년</option>
+          <option value="24">2년</option>
+          <option value="36">3년</option>
+        </select>
+      </div>
+      <div id="customPanel" style="display:none;flex-direction:column;gap:4px;">
+        <select id="fromMonth"></select>
+        <select id="toMonth"></select>
+      </div>
+    </div>
+
+    <!-- 조회/초기화 -->
+    <div style="display:flex;flex-direction:column;gap:6px;">
+      <button class="btn-search" id="searchBtn" onclick="doSearch()">🔍 조회</button>
+      <button class="btn-reset" onclick="resetFilters()">초기화</button>
+    </div>
+
+    <!-- 입찰 물건 주소 핀 -->
+    <hr style="border:none;border-top:1px solid var(--border);margin:2px 0;">
+    <div class="sb-row">
+      <div class="sb-label" style="font-weight:700;color:#dc2626;">📍 입찰 물건 주소</div>
+      <div style="display:flex;gap:4px;">
+        <input type="text" id="bidTargetAddr"
+          placeholder="예) 부산 남구 대연동 892-38"
+          style="flex:1;font-size:12px;padding:5px 7px;border:1px solid #fca5a5;border-radius:6px;outline:none;"
+          onkeydown="if(event.key==='Enter')setBidTarget()"
+          oninput="if(!this.value.trim())clearBidTarget()">
+        <button onclick="setBidTarget()"
+          style="padding:5px 9px;background:#dc2626;color:#fff;border:none;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">
+          📌 핀
+        </button>
+      </div>
+      <div id="bidTargetStatus" style="font-size:11px;color:#6b7280;margin-top:3px;"></div>
+    </div>
+
+    <!-- API 키 (초기화 버튼 아래) -->
+    <hr style="border:none;border-top:1px solid var(--border);margin:2px 0;">
+
+    <div class="sb-row">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;flex-wrap:nowrap;gap:4px;">
+        <div class="sb-label" style="margin-bottom:0;white-space:nowrap;font-size:10px;">공공데이터 API 키</div>
+        <div class="key-saved-row" id="apiKeySavedRow" style="display:none;white-space:nowrap;">
+          ✅ 저장됨 <button class="key-edit-btn" onclick="toggleKeyInput('api')">수정 ▾</button>
+        </div>
+      </div>
+      <div id="apiKeyInputWrap">
+        <div class="key-row">
+          <input type="text" id="apiKeyInput" placeholder="Encoding 키 입력...">
+          <button onclick="saveApiKey()">저장</button>
+        </div>
+        <div class="key-status" id="apiKeyStatus"></div>
+      </div>
+    </div>
+
+    <div class="sb-row">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;flex-wrap:nowrap;gap:4px;">
+        <div class="sb-label" style="margin-bottom:0;white-space:nowrap;font-size:10px;">카카오 REST API 키</div>
+        <div class="key-saved-row" id="kakaoKeySavedRow" style="display:none;white-space:nowrap;">
+          ✅ 저장됨 <button class="key-edit-btn" onclick="toggleKeyInput('kakao')">수정 ▾</button>
+        </div>
+      </div>
+      <div id="kakaoKeyInputWrap">
+        <div class="key-row">
+          <input type="text" id="kakaoKeyInput" placeholder="발급받기 ↗">
+          <button onclick="saveKakaoKey()">저장</button>
+        </div>
+        <div class="key-status" id="kakaoKeyStatus"></div>
+      </div>
+    </div>
+
+    <!-- Progress -->
+    <div class="prog-wrap" id="progWrap">
+      <div class="prog-bar"><div class="prog-fill" id="progFill" style="width:0%"></div></div>
+      <div class="prog-txt" id="progTxt"></div>
+    </div>
+
+  </div><!-- /sidebar -->
+
+  <!-- ── Main ── -->
+  <div class="main">
+    <div class="tab-bar">
+      <button class="tab-btn active" id="tabMapBtn" onclick="switchTab('map')">🗺 지도</button>
+      <button class="tab-btn" id="tabDataBtn" onclick="switchTab('data')">📋 데이터</button>
+    </div>
+
+    <!-- Map pane -->
+    <div id="mapPane" style="flex:1;position:relative;display:flex;flex-direction:column;">
+      <div id="leafletMap" style="flex:1;"></div>
+
+      <!-- 지도 레이어 토글 (우상단 항상 표시) -->
+      <div class="map-layer-toggle">
+        <button class="map-layer-btn active" id="layerNormalBtn" onclick="setMapLayer('normal')" title="일반지도">
+          <span class="l-ico">🗺</span>
+          <span>일반</span>
+        </button>
+        <button class="map-layer-btn" id="layerSatelliteBtn" onclick="setMapLayer('satellite')" title="위성지도"
+          style="background:#1a1a2e;color:#e2e8f0;">
+          <span class="l-ico">🛰</span>
+          <span>위성</span>
+        </button>
+      </div>
+
+      <!-- 구역 선택 컨트롤 -->
+      <div class="area-ctrl" id="areaCtrl" style="display:none;">
+        <button class="area-btn" id="areaBtnDraw" onclick="toggleAreaDraw()">📐 구역 선택</button>
+        <button class="area-btn clear-btn" id="areaBtnClear" onclick="clearAreaFilter()" style="display:none;">✕ 전체 해제 <span id="areaCount"></span></button>
+      </div>
+
+      <div class="map-legend" id="mapLegend">
+        <div class="legend-item" id="legendBidTarget" style="display:none;padding-bottom:5px;margin-bottom:5px;border-bottom:1px solid #fecaca;">
+          <div style="width:20px;height:26px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+            <div style="width:18px;height:18px;background:#dc2626;border:2px solid white;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 1px 4px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;">
+              <span style="transform:rotate(45deg);font-size:8px;line-height:1;">★</span>
+            </div>
+          </div>
+          <span style="color:#dc2626;font-weight:700;">입찰 물건</span>
+        </div>
+        <div class="legend-item"><div class="legend-dot" style="background:#3b82f6;outline:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,.35);"></div> 오피스텔 매매</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#67e8f9;outline:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,.35);"></div> 오피스텔 전/월세</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#4ade80;outline:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,.35);"></div> 연립다세대 매매</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#fca5a5;outline:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,.35);"></div> 연립다세대 전/월세</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#a78bfa;outline:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,.35);"></div> 단독/다가구 매매</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#ddd6fe;outline:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,.35);"></div> 단독/다가구 전/월세</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#fb923c;outline:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,.35);"></div> 상가 매매</div>
+      </div>
+      <div class="state-box" id="mapInitState" style="position:absolute;inset:0;background:rgba(241,245,249,.9);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:500;">
+        <div class="ico">🏠</div>
+        <p>좌측에서 조건을 설정하고 조회하세요.</p>
+      </div>
+    </div>
+
+    <!-- Data pane -->
+    <div id="dataPane" style="flex:1;overflow-y:auto;padding:14px 16px;display:none;flex-direction:column;gap:12px;">
+
+      <!-- Summary -->
+      <div class="sum-grid" id="sumGrid"></div>
+
+      <!-- Filter panel -->
+      <div class="bname-panel" id="bnamePanel" style="display:none;">
+        <!-- 건물유형 + 거래유형 같은 행 (구분선으로 가운데 분리) -->
+        <div style="display:flex;align-items:flex-start;gap:0;flex-wrap:wrap;">
+          <div style="flex:0 0 auto;padding-right:16px;">
+            <div class="bname-hdr" style="margin-bottom:5px;">
+              <span class="title">📦 건물유형</span>
+              <button class="all-btn" onclick="btypeAll(true)">모두선택</button>
+              <button class="all-btn" onclick="btypeAll(false)">모두해제</button>
+            </div>
+            <div class="bname-chips" id="btypeChips"></div>
+          </div>
+          <div style="width:1px;background:var(--border);align-self:stretch;flex-shrink:0;margin:0 8px;"></div>
+          <div style="flex:0 0 auto;padding-left:8px;">
+            <div class="bname-hdr" style="margin-bottom:5px;">
+              <span class="title">💰 거래유형</span>
+              <button class="all-btn" onclick="dtypeAll(true)">모두선택</button>
+              <button class="all-btn" onclick="dtypeAll(false)">모두해제</button>
+            </div>
+            <div class="bname-chips" id="dtypeChips"></div>
+          </div>
+        </div>
+        <hr class="filter-sep">
+
+        <!-- 건물명 필터 -->
+        <div class="bname-hdr">
+          <span class="title">🏢 건물명</span>
+          <button class="all-btn" onclick="bnameAll(true)">모두선택</button>
+          <button class="all-btn" onclick="bnameAll(false)">모두해제</button>
+          <input class="bname-search-inp" type="text" id="bnameSearchInp" placeholder="건물명 검색..." oninput="renderBnameChips()">
+        </div>
+        <div class="bname-chips" id="bnameChips"></div>
+      </div>
+
+      <!-- 경매 분석 박스 -->
+      <div class="auc-box" id="aucBox" style="display:none;">
+        <span class="auc-label">🏷 경매 분석</span>
+        <div class="auc-inp-row">
+          <span>면적</span>
+          <input type="number" id="aucArea" placeholder="예) 45" oninput="calcAuction()">
+          <span>㎡</span>
+        </div>
+        <div class="auc-inp-row">
+          <span>보증금</span>
+          <input type="number" id="aucDeposit" placeholder="예) 1000" oninput="calcAuction()">
+          <span>만원</span>
+        </div>
+        <div class="auc-divider"></div>
+        <div class="auc-result"><span class="ar-lbl">예상 매매가</span><span class="ar-val" id="aucResSale">-</span></div>
+        <div class="auc-result"><span class="ar-lbl">예상 전세가</span><span class="ar-val" id="aucResJeonse">-</span></div>
+        <div class="auc-result"><span class="ar-lbl">예상 월세환산가</span><span class="ar-val" id="aucResConv">-</span></div>
+        <div class="auc-result"><span class="ar-lbl">보증금 차감 월세</span><span class="ar-val" id="aucResNet" style="color:#dc2626;">-</span></div>
+      </div>
+
+      <!-- Toolbar + Table -->
+      <div id="tableSection" style="display:none;">
+        <div class="toolbar" style="margin-bottom:8px;">
+          <span class="cnt-badge">총 <b id="totalCnt">0</b>건 (필터 후 <b id="filtCnt">0</b>건)</span>
+          <button class="btn-excel" onclick="dlExcel()">📥 엑셀 다운로드</button>
+        </div>
+        <div class="tbl-wrap">
+          <table><thead id="tHead"></thead><tbody id="tBody"></tbody></table>
+        </div>
+        <div class="pagination" id="pagination" style="margin-top:10px;"></div>
+      </div>
+
+      <div class="state-box" id="dataEmpty" style="display:none;">
+        <div class="ico">🔎</div><p id="emptyMsg">조회 결과가 없습니다.</p>
+      </div>
+      <div class="state-box" id="dataInit">
+        <div class="ico">🏠</div><p>좌측에서 조건을 설정하고 조회하세요.</p>
+      </div>
+    </div>
+
+  </div><!-- /main -->
+</div>
+
+<script>
+/* ══ 지역 코드 ══ */
+const SIDO_LIST=[
+  {n:'서울특별시',c:'11'},{n:'부산광역시',c:'26'},{n:'대구광역시',c:'27'},
+  {n:'인천광역시',c:'28'},{n:'광주광역시',c:'29'},{n:'대전광역시',c:'30'},
+  {n:'울산광역시',c:'31'},{n:'세종특별자치시',c:'36'},{n:'경기도',c:'41'},
+  {n:'강원특별자치도',c:'51'},{n:'충청북도',c:'43'},{n:'충청남도',c:'44'},
+  {n:'전북특별자치도',c:'52'},{n:'전라남도',c:'46'},{n:'경상북도',c:'47'},
+  {n:'경상남도',c:'48'},{n:'제주특별자치도',c:'50'}
+];
+const SIGUNGU_MAP={
+  '11':[{n:'종로구',c:'11110'},{n:'중구',c:'11140'},{n:'용산구',c:'11170'},{n:'성동구',c:'11200'},{n:'광진구',c:'11215'},{n:'동대문구',c:'11230'},{n:'중랑구',c:'11260'},{n:'성북구',c:'11290'},{n:'강북구',c:'11305'},{n:'도봉구',c:'11320'},{n:'노원구',c:'11350'},{n:'은평구',c:'11380'},{n:'서대문구',c:'11410'},{n:'마포구',c:'11440'},{n:'양천구',c:'11470'},{n:'강서구',c:'11500'},{n:'구로구',c:'11530'},{n:'금천구',c:'11545'},{n:'영등포구',c:'11560'},{n:'동작구',c:'11590'},{n:'관악구',c:'11620'},{n:'서초구',c:'11650'},{n:'강남구',c:'11680'},{n:'송파구',c:'11710'},{n:'강동구',c:'11740'}],
+  '26':[{n:'중구',c:'26110'},{n:'서구',c:'26140'},{n:'동구',c:'26170'},{n:'영도구',c:'26200'},{n:'부산진구',c:'26230'},{n:'동래구',c:'26260'},{n:'남구',c:'26290'},{n:'북구',c:'26320'},{n:'해운대구',c:'26350'},{n:'사하구',c:'26380'},{n:'금정구',c:'26410'},{n:'강서구',c:'26440'},{n:'연제구',c:'26470'},{n:'수영구',c:'26500'},{n:'사상구',c:'26530'},{n:'기장군',c:'26710'}],
+  '27':[{n:'중구',c:'27110'},{n:'동구',c:'27140'},{n:'서구',c:'27170'},{n:'남구',c:'27200'},{n:'북구',c:'27230'},{n:'수성구',c:'27260'},{n:'달서구',c:'27290'},{n:'달성군',c:'27710'},{n:'군위군',c:'27720'}],
+  '28':[{n:'중구',c:'28110'},{n:'동구',c:'28140'},{n:'미추홀구',c:'28177'},{n:'연수구',c:'28185'},{n:'남동구',c:'28200'},{n:'부평구',c:'28237'},{n:'계양구',c:'28245'},{n:'서구',c:'28260'},{n:'강화군',c:'28710'},{n:'옹진군',c:'28720'}],
+  '29':[{n:'동구',c:'29110'},{n:'서구',c:'29140'},{n:'남구',c:'29155'},{n:'북구',c:'29170'},{n:'광산구',c:'29200'}],
+  '30':[{n:'동구',c:'30110'},{n:'중구',c:'30140'},{n:'서구',c:'30170'},{n:'유성구',c:'30200'},{n:'대덕구',c:'30230'}],
+  '31':[{n:'중구',c:'31110'},{n:'남구',c:'31140'},{n:'동구',c:'31170'},{n:'북구',c:'31200'},{n:'울주군',c:'31710'}],
+  '36':[{n:'세종시',c:'36110'}],
+  '41':[{n:'수원시 장안구',c:'41111'},{n:'수원시 권선구',c:'41113'},{n:'수원시 팔달구',c:'41115'},{n:'수원시 영통구',c:'41117'},{n:'성남시 수정구',c:'41131'},{n:'성남시 중원구',c:'41133'},{n:'성남시 분당구',c:'41135'},{n:'의정부시',c:'41150'},{n:'안양시 만안구',c:'41171'},{n:'안양시 동안구',c:'41173'},{n:'부천시',c:'41190'},{n:'광명시',c:'41210'},{n:'평택시',c:'41220'},{n:'동두천시',c:'41250'},{n:'안산시 상록구',c:'41271'},{n:'안산시 단원구',c:'41273'},{n:'고양시 덕양구',c:'41281'},{n:'고양시 일산동구',c:'41285'},{n:'고양시 일산서구',c:'41287'},{n:'과천시',c:'41290'},{n:'구리시',c:'41310'},{n:'남양주시',c:'41360'},{n:'오산시',c:'41370'},{n:'시흥시',c:'41390'},{n:'군포시',c:'41410'},{n:'의왕시',c:'41430'},{n:'하남시',c:'41450'},{n:'용인시 처인구',c:'41461'},{n:'용인시 기흥구',c:'41463'},{n:'용인시 수지구',c:'41465'},{n:'파주시',c:'41480'},{n:'이천시',c:'41500'},{n:'안성시',c:'41550'},{n:'김포시',c:'41570'},{n:'화성시',c:'41590'},{n:'광주시',c:'41610'},{n:'양주시',c:'41630'},{n:'포천시',c:'41650'},{n:'여주시',c:'41670'},{n:'연천군',c:'41800'},{n:'가평군',c:'41820'},{n:'양평군',c:'41830'}],
+  '43':[{n:'청주시 상당구',c:'43111'},{n:'청주시 서원구',c:'43112'},{n:'청주시 흥덕구',c:'43113'},{n:'청주시 청원구',c:'43114'},{n:'충주시',c:'43130'},{n:'제천시',c:'43150'},{n:'보은군',c:'43720'},{n:'옥천군',c:'43730'},{n:'영동군',c:'43740'},{n:'증평군',c:'43745'},{n:'진천군',c:'43750'},{n:'괴산군',c:'43760'},{n:'음성군',c:'43770'},{n:'단양군',c:'43800'}],
+  '44':[{n:'천안시 동남구',c:'44131'},{n:'천안시 서북구',c:'44133'},{n:'공주시',c:'44150'},{n:'보령시',c:'44180'},{n:'아산시',c:'44200'},{n:'서산시',c:'44210'},{n:'논산시',c:'44230'},{n:'계룡시',c:'44250'},{n:'당진시',c:'44270'},{n:'금산군',c:'44710'},{n:'부여군',c:'44760'},{n:'서천군',c:'44770'},{n:'청양군',c:'44790'},{n:'홍성군',c:'44800'},{n:'예산군',c:'44810'},{n:'태안군',c:'44825'}],
+  '46':[{n:'목포시',c:'46110'},{n:'여수시',c:'46130'},{n:'순천시',c:'46150'},{n:'나주시',c:'46170'},{n:'광양시',c:'46230'},{n:'담양군',c:'46710'},{n:'곡성군',c:'46720'},{n:'구례군',c:'46730'},{n:'고흥군',c:'46740'},{n:'보성군',c:'46750'},{n:'화순군',c:'46760'},{n:'장흥군',c:'46770'},{n:'강진군',c:'46780'},{n:'해남군',c:'46790'},{n:'영암군',c:'46800'},{n:'무안군',c:'46810'},{n:'함평군',c:'46820'},{n:'영광군',c:'46830'},{n:'장성군',c:'46840'},{n:'완도군',c:'46900'},{n:'진도군',c:'46910'},{n:'신안군',c:'46920'}],
+  '47':[{n:'포항시 남구',c:'47111'},{n:'포항시 북구',c:'47113'},{n:'경주시',c:'47130'},{n:'김천시',c:'47150'},{n:'안동시',c:'47170'},{n:'구미시',c:'47190'},{n:'영주시',c:'47210'},{n:'영천시',c:'47230'},{n:'상주시',c:'47250'},{n:'문경시',c:'47280'},{n:'경산시',c:'47290'},{n:'군위군',c:'47720'},{n:'의성군',c:'47730'},{n:'청송군',c:'47740'},{n:'영양군',c:'47750'},{n:'영덕군',c:'47760'},{n:'청도군',c:'47770'},{n:'고령군',c:'47780'},{n:'성주군',c:'47790'},{n:'칠곡군',c:'47800'},{n:'예천군',c:'47820'},{n:'봉화군',c:'47830'},{n:'울진군',c:'47840'},{n:'울릉군',c:'47900'}],
+  '48':[{n:'창원시 의창구',c:'48121'},{n:'창원시 성산구',c:'48123'},{n:'창원시 마산합포구',c:'48125'},{n:'창원시 마산회원구',c:'48127'},{n:'창원시 진해구',c:'48129'},{n:'진주시',c:'48170'},{n:'통영시',c:'48220'},{n:'사천시',c:'48240'},{n:'김해시',c:'48250'},{n:'밀양시',c:'48270'},{n:'거제시',c:'48310'},{n:'양산시',c:'48330'},{n:'의령군',c:'48720'},{n:'함안군',c:'48730'},{n:'창녕군',c:'48740'},{n:'고성군',c:'48820'},{n:'남해군',c:'48840'},{n:'하동군',c:'48850'},{n:'산청군',c:'48860'},{n:'함양군',c:'48870'},{n:'거창군',c:'48880'},{n:'합천군',c:'48890'}],
+  '50':[{n:'제주시',c:'50110'},{n:'서귀포시',c:'50130'}],
+  '51':[{n:'춘천시',c:'51110'},{n:'원주시',c:'51130'},{n:'강릉시',c:'51150'},{n:'동해시',c:'51170'},{n:'태백시',c:'51190'},{n:'속초시',c:'51210'},{n:'삼척시',c:'51230'},{n:'홍천군',c:'51720'},{n:'횡성군',c:'51730'},{n:'영월군',c:'51750'},{n:'평창군',c:'51760'},{n:'정선군',c:'51770'},{n:'철원군',c:'51810'},{n:'화천군',c:'51820'},{n:'양구군',c:'51830'},{n:'인제군',c:'51840'},{n:'고성군',c:'51850'},{n:'양양군',c:'51860'}],
+  '52':[{n:'전주시 완산구',c:'52111'},{n:'전주시 덕진구',c:'52113'},{n:'군산시',c:'52130'},{n:'익산시',c:'52140'},{n:'정읍시',c:'52180'},{n:'남원시',c:'52190'},{n:'김제시',c:'52210'},{n:'완주군',c:'52710'},{n:'진안군',c:'52720'},{n:'무주군',c:'52730'},{n:'장수군',c:'52740'},{n:'임실군',c:'52750'},{n:'순창군',c:'52770'},{n:'고창군',c:'52790'},{n:'부안군',c:'52800'}]
+};
+// 시군구 중심 좌표 (지도 기본 위치용)
+const SG_CENTER={
+  '11110':[37.5716,126.9769],'11140':[37.5640,126.9974],'11170':[37.5326,126.9903],'11200':[37.5633,127.0369],'11215':[37.5388,127.0822],'11230':[37.5745,127.0392],'11260':[37.6063,127.0927],'11290':[37.5894,127.0167],'11305':[37.6396,127.0257],'11320':[37.6688,127.0471],'11350':[37.6543,127.0569],'11380':[37.6176,126.9227],'11410':[37.5791,126.9368],'11440':[37.5663,126.9014],'11470':[37.5170,126.8666],'11500':[37.5509,126.8495],'11530':[37.4955,126.8877],'11545':[37.4569,126.8956],'11560':[37.5264,126.8961],'11590':[37.5124,126.9394],'11620':[37.4784,126.9516],'11650':[37.4837,127.0324],'11680':[37.5172,127.0473],'11710':[37.5145,127.1059],'11740':[37.5492,127.1465],
+  '26110':[35.1066,129.0363],'26140':[35.0998,129.0241],'26170':[35.1342,129.0609],'26200':[35.0877,129.0675],'26230':[35.1628,129.0530],'26260':[35.2055,129.0847],'26290':[35.1367,129.0851],'26320':[35.1975,128.9939],'26350':[35.1995,129.1350],'26380':[35.1048,128.9740],'26410':[35.2432,129.0956],'26440':[35.2095,128.9808],'26470':[35.1762,129.0792],'26500':[35.1453,129.1133],'26530':[35.1496,128.9926],'26710':[35.2445,129.2225],
+  '27110':[35.8685,128.5998],'27140':[35.8688,128.6349],'27170':[35.8717,128.5591],'27200':[35.8462,128.5977],'27230':[35.8849,128.5829],'27260':[35.8586,128.6306],'27290':[35.8282,128.5326],
+  '28110':[37.4738,126.6247],'28140':[37.4739,126.6435],'28177':[37.4490,126.6611],'28185':[37.4107,126.6780],'28200':[37.4499,126.7312],'28237':[37.5077,126.7218],'28245':[37.5370,126.7378],'28260':[37.5455,126.6757],
+  '29110':[35.1460,126.9233],'29140':[35.1533,126.8915],'29155':[35.1327,126.9026],'29170':[35.1743,126.9121],'29200':[35.1396,126.7938],
+  '30110':[36.3490,127.4143],'30140':[36.3252,127.4208],'30170':[36.3554,127.3831],'30200':[36.3624,127.3562],'30230':[36.3465,127.4572],
+  '31110':[35.5697,129.3325],'31140':[35.5384,129.3293],'31170':[35.5050,129.4164],'31200':[35.5936,129.3609],'31710':[35.5225,129.1363],
+  '36110':[36.4800,127.2892],
+  '41111':[37.2897,126.9929],'41113':[37.2511,126.9790],'41115':[37.2810,127.0117],'41117':[37.2634,127.0399],'41131':[37.4477,127.1446],'41133':[37.4395,127.1393],'41135':[37.3843,127.1223],'41150':[37.7382,127.0337],'41171':[37.3888,126.9492],'41173':[37.3943,126.9598],'41190':[37.5034,126.7660],'41210':[37.4784,126.8642],'41220':[37.0073,126.9827],'41250':[37.9036,127.0610],'41271':[37.3219,126.8308],'41273':[37.3143,126.8230],'41281':[37.6359,126.8345],'41285':[37.6579,126.7718],'41287':[37.6757,126.7579],'41290':[37.4297,126.9877],'41310':[37.5986,127.1298],'41360':[37.6360,127.2165],'41370':[37.1500,127.0774],'41390':[37.3800,126.8031],'41410':[37.3617,126.9352],'41430':[37.3443,126.9689],'41450':[37.5391,127.2143],'41461':[37.2323,127.2020],'41463':[37.2752,127.1148],'41465':[37.3218,127.0954],'41480':[37.7602,126.7800],'41500':[37.2719,127.4348],'41550':[37.0082,127.2697],'41570':[37.6155,126.7152],'41590':[37.1997,126.8315],'41610':[37.4296,127.2521],'41630':[37.7851,127.0455],'41650':[37.8942,127.2005],'41670':[37.2982,127.6375],
+  '43111':[36.6424,127.4890],'43112':[36.6139,127.4583],'43113':[36.6379,127.4350],'43114':[36.6606,127.5099],'43130':[36.9909,127.9253],'43150':[37.1327,128.1911],
+  '44131':[36.8148,127.1143],'44133':[36.8506,127.0601],'44150':[36.4465,127.0292],'44180':[36.3332,126.6129],'44200':[36.7897,127.0018],'44210':[36.7844,126.4504],
+  '46110':[34.8118,126.3922],'46130':[34.7604,127.6622],'46150':[34.9607,127.3351],
+  '47111':[36.0190,129.3435],'47113':[36.0322,129.3655],'47130':[35.8561,129.2249],'47150':[36.1222,128.1135],'47170':[36.5684,128.7294],'47190':[36.1195,128.3440],
+  '48121':[35.2272,128.6806],'48123':[35.2196,128.6828],'48125':[35.1845,128.5741],'48127':[35.2158,128.5829],'48129':[35.1384,128.6921],'48170':[35.1799,128.1076],'48220':[34.8545,128.4334],'48240':[35.0008,128.0642],'48250':[35.2285,128.8892],'48270':[35.5036,128.7463],
+  '50110':[33.4996,126.5312],'50130':[33.2541,126.5600],
+  '51110':[37.8813,127.7298],'51130':[37.3420,127.9203],'51150':[37.7519,128.8762],
+  '52111':[35.8140,127.1088],'52113':[35.8406,127.1490],'52130':[35.9676,126.7368],'52140':[35.9479,126.9578]
+};
+
+const DONG_MAP={
+'11110':['가회동','교남동','무악동','부암동','사직동','삼청동','숭인동','이화동','종로1·2·3·4가동','종로5·6가동','창신동','청운효자동','평창동','혜화동'],
+'11140':['광희동','다산동','동화동','명동','소공동','신당동','약수동','을지로동','장충동','중림동','청구동','필동','황학동','회현동'],
+'11170':['남영동','보광동','서빙고동','용문동','용산2가동','원효로동','이촌동','이태원동','청파동','한강로동','한남동','효창동','후암동'],
+'11200':['금호1가동','금호2·3가동','금호4가동','마장동','사근동','성수1가동','성수2가동','송정동','옥수동','왕십리도선동','왕십리동','용답동','응봉동','행당동'],
+'11215':['광장동','구의동','군자동','능동','자양동','중곡동','화양동'],
+'11230':['답십리동','용신동','이문동','장안동','전농동','제기동','청량리동','회기동','휘경동'],
+'11260':['망우동','망우본동','면목3·8동','면목동','면목본동','묵1동','묵2동','상봉동','신내동','중화동'],
+'11290':['길음동','돈암동','동선동','보문동','삼선동','석관동','성북동','안암동','월곡동','장위동','정릉동','종암동'],
+'11305':['미아동','번1동','번2동','번3동','삼각산동','삼양동','송중동','송천동','수유동','우이동','인수동'],
+'11320':['도봉동','방학동','쌍문동','창1동','창2동','창3동','창4동','창5동'],
+'11350':['공릉동','상계3·4동','상계6·7동','상계동','월계동','중계2·3동','중계동','중계본동','하계동'],
+'11380':['갈현동','구산동','녹번동','대조동','불광동','수색동','신사동','역촌동','응암동','증산동','진관동'],
+'11410':['남가좌동','북가좌동','북아현동','신촌동','연희동','천연동','충현동','홍은동','홍제동'],
+'11440':['공덕동','대흥동','도화동','망원동','상암동','서강동','서교동','성산동','신수동','아현동','연남동','염리동','용강동','합정동'],
+'11470':['목1동','목2동','목3동','목4동','목5동','신월동','신정동'],
+'11500':['가양동','공항동','등촌동','발산동','방화동','염창동','우장산동','화곡동','화곡본동'],
+'11530':['가리봉동','개봉동','고척동','구로동','수궁동','신도림동','오류동','항동'],
+'11545':['가산동','독산동','시흥동'],
+'11560':['당산동','대림동','도림동','문래동','신길동','양평동','여의동','영등포동','영등포본동'],
+'11590':['노량진동','대방동','사당동','상도동','신대방동','흑석동'],
+'11620':['낙성대동','난곡동','난향동','남현동','대학동','미성동','보라매동','삼성동','서림동','서원동','성현동','신림동','신사동','신원동','은천동','인헌동','조원동','중앙동','청룡동','청림동','행운동'],
+'11650':['내곡동','반포동','반포본동','방배동','방배본동','서초동','양재동','잠원동'],
+'11680':['개포동','논현동','대치동','도곡동','삼성동','세곡동','수서동','신사동','압구정동','역삼동','일원동','일원본동','청담동'],
+'11710':['가락동','가락본동','거여동','마천동','문정동','방이동','삼전동','석촌동','송파동','오금동','오륜동','위례동','잠실동','잠실본동','장지동','풍납동'],
+'11740':['강일동','고덕동','길동','둔촌동','명일동','상일제동','성내동','암사동','천호동'],
+'26110':['광복동','남포동','대청동','동광동','보수동','부평동','영주동','중앙동'],
+'26140':['남부민동','동대신동','부민동','서대신동','아미동','암남동','초장동','충무동'],
+'26170':['범일동','수정동','좌천동','초량동'],
+'26200':['남항동','동삼동','봉래동','신선동','영선동','청학동'],
+'26230':['가야동','가야제동','개금동','당감동','범천동','부암동','부전동','양정동','연지동','전포동','초읍동'],
+'26260':['명륜동','명장동','복산동','사직동','수민동','안락동','온천동'],
+'26290':['감만동','대연동','문현동','용당동','용호동','우암동'],
+'26320':['구포동','금곡동','덕천동','만덕동','화명동'],
+'26350':['반송동','반여동','송정동','우1동','우2동','우3동','재송동','좌1동','좌2동','좌3동','좌4동','중1동','중2동'],
+'26380':['감천동','괴정동','구평동','다대동','당리동','신평동','장림동','하단동'],
+'26410':['구서동','금사회동동','금성동','남산동','부곡동','서1동','서2동','서3동','선두구동','장전동','청룡노포동'],
+'26440':['가덕도동','가락동','강동동','녹산동','대저동','명지동'],
+'26470':['거제동','연산동'],
+'26500':['광안동','남천동','망미동','민락동','수영동'],
+'26530':['감전동','괘법동','덕포동','모라동','삼락동','엄궁동','주례동','학장동'],
+'26710':['기장읍','일광읍','장안읍','정관읍','철마면'],
+'27110':['남산동','대봉동','대신동','동인동','삼덕동','성내동'],
+'27140':['공산동','도평동','동촌동','방촌동','불로·봉무동','신암동','신천1·2동','신천동','안심동','지저동','해안동','혁신동','효목동'],
+'27170':['내당2·3동','내당동','비산2·3동','비산동','상중이동','원대동','평리동'],
+'27200':['대명동','봉덕동','이천동'],
+'27230':['검단동','고성동','관문동','관음동','구암동','국우동','노원동','대현동','동천동','무태조야동','복현동','산격동','읍내동','칠성동','침산동','태전동'],
+'27260':['고산동','두산동','만촌동','범물동','범어동','상동','수성1가동','수성2·3가동','수성4가동','중동','지산동','파동','황금동'],
+'27290':['감삼동','도원동','두류1,2동','두류동','본동','본리동','상인동','성당동','송현동','신당동','용산동','월성동','유천동','이곡동','장기동','죽전동','진천동'],
+'27710':['가창면','구지면','논공읍','다사읍','옥포읍','유가읍','하빈면','현풍읍','화원읍'],
+'27720':['군위읍','부계면','산성면','삼국유사면','소보면','우보면','의흥면','효령면'],
+'28110':['개항동','도원동','동인천동','신포동','신흥동','연안동','영종동','용유동','운서동','율목동'],
+'28140':['금창동','만석동','송림3·5동','송림동','송현1·2동','송현동','화수1·화평동','화수동'],
+'28177':['관교동','도화2·3동','도화동','문학동','숭의1·3동','숭의동','용현1·4동','용현동','주안동','학익동'],
+'28185':['동춘동','선학동','송도동','연수동','옥련동','청학동'],
+'28200':['간석동','구월동','남촌도림동','논현고잔동','논현동','만수동','서창동','장수서창동'],
+'28237':['갈산동','부개동','부평동','산곡동','삼산동','십정동','일신동','청천동'],
+'28245':['계산동','계양동','작전동','작전서운동','효성동'],
+'28260':['가정동','가좌동','검단동','검암경서동','당하동','마전동','불로대곡동','석남동','신현원창동','아라동','연희동','오류왕길동','원당동','청라동'],
+'28710':['강화읍','교동면','길상면','내가면','불은면','삼산면','서도면','선원면','송해면','양도면','양사면','하점면','화도면'],
+'28720':['대청면','덕적면','백령면','북도면','연평면','영흥면','자월면'],
+'29110':['계림동','동명동','산수동','서남동','지산동','지원동','충장동','학동','학운동'],
+'29140':['광천동','금호동','농성동','동천동','상무동','서창동','양3동','양동','유덕동','치평동','풍암동','화정동'],
+'29155':['대촌동','방림동','백운동','봉선동','사직동','송암동','양림동','월산동','주월동','진월동','효덕동'],
+'29170':['건국동','동림동','두암동','매곡동','문화동','문흥동','삼각동','석곡동','신안동','신용동','양산동','오치동','용봉동','우산동','운암동','일곡동','임동','중앙동','중흥동','풍향동'],
+'29200':['도산동','동곡동','본량동','비아동','삼도동','송정동','수완동','신가동','신창동','신흥동','어룡동','우산동','운남동','월곡동','임곡동','첨단동','평동','하남동'],
+'30110':['가양동','대동','대청동','산내동','삼성동','성남동','신인동','용운동','용전동','자양동','중앙동','판암동','홍도동','효동'],
+'30140':['대사동','대흥동','목동','문창동','문화동','부사동','산성동','석교동','오류동','용두동','유천동','은행선화동','중촌동','태평동'],
+'30170':['가수원동','가장동','갈마동','관저동','괴정동','기성동','내동','도마동','도안동','둔산동','만년동','변동','복수동','용문동','월평동','정림동','탄방동'],
+'30200':['관평동','구즉동','노은동','상대동','신성동','온천동','원신흥동','전민동','진잠동','학하동'],
+'30230':['대화동','덕암동','목상동','법1동','법2동','비래동','석봉동','송촌동','신탄진동','오정동','중리동','회덕동'],
+'31110':['다운동','반구동','병영동','복산동','성안동','약사동','우정동','중앙동','태화동','학성동'],
+'31140':['달동','대현동','무거동','삼산동','삼호동','선암동','수암동','신정동','야음장생포동','옥동'],
+'31170':['남목동','대송동','방어동','일산동','전하동','화정동'],
+'31200':['강동동','농소동','송정동','양정동','염포동','효문동'],
+'31710':['두동면','두서면','범서읍','삼남읍','삼동면','상북면','서생면','언양읍','온산읍','온양읍','웅촌면','청량읍'],
+'36110':['고운동','금남면','나성동','다정동','대평동','도담동','반곡동','보람동','부강면','새롬동','소담동','소정면','아름동','어진동','연기면','연동면','연서면','장군면','전동면','전의면','조치원읍','종촌동','한솔동','해밀동'],
+'41111':['송죽동','연무동','영화동','율천동','정자동','조원동','파장동'],
+'41113':['곡선동','구운동','권선동','금곡동','서둔동','세류동','입북동','평동','호매실동'],
+'41115':['고등동','매교동','매산동','우만동','인계동','지동','행궁동','화서동'],
+'41117':['광교동','망포동','매탄동','영통동','원천동'],
+'41131':['고등동','단대동','복정동','산성동','수진동','시흥동','신촌동','신흥동','양지동','위례동','태평동'],
+'41133':['금광동','도촌동','상대원동','성남동','은행동','중앙동','하대원동'],
+'41135':['구미동','금곡동','백현동','분당동','삼평동','서현동','수내동','야탑동','운중동','이매동','정자동','판교동'],
+'41150':['가능동','녹양동','송산동','신곡동','의정부동','자금동','장암동','호원동','흥선동'],
+'41171':['박달동','석수동','안양동'],
+'41173':['갈산동','관양동','귀인동','달안동','범계동','부림동','부흥동','비산동','신촌동','평안동','평촌동','호계동'],
+'41190':['대산동','범안동','부천동','상동','성곡동','소사본동','신중동','심곡동','오정동','중동'],
+'41210':['광명동','소하동','일직동','철산동','하안동','학온동'],
+'41220':['고덕동','고덕면','동삭동','비전동','서정동','서탄면','세교동','송북동','송탄동','신장동','신평동','안중읍','오성면','용이동','원평동','중앙동','지산동','진위면','청북읍','통복동','팽성읍','포승읍','현덕면'],
+'41250':['보산동','불현동','상패동','생연동','소요동','송내동','중앙동'],
+'41271':['반월동','본오동','부곡동','사동','사이동','성포동','안산동','월피동','이동','일동','해양동'],
+'41273':['고잔동','대부동','백운동','선부동','신길동','와동','원곡동','중앙동','초지동','호수동'],
+'41281':['고양동','관산동','능곡동','대덕동','삼송동','성사동','원신동','주교동','창릉동','행신동','행주동','화전동','화정동','효자동','흥도동'],
+'41285':['고봉동','마두동','백석동','식사동','장항동','정발산동','중산동','풍산동'],
+'41287':['가좌동','대화동','덕이동','송포동','일산동','주엽동','탄현동'],
+'41290':['갈현동','과천동','문원동','별양동','부림동','원문동','중앙동'],
+'41310':['갈매동','교문동','동구동','수택동','인창동'],
+'41360':['금곡동','다산동','별내동','별내면','수동면','양정동','오남읍','와부읍','조안면','진건읍','진접읍','퇴계원읍','평내동','호평동','화도읍'],
+'41370':['남촌동','대원동','세마동','신장동','중앙동','초평동'],
+'41390':['과림동','군자동','능곡동','대야동','매화동','목감동','배곧동','신천동','신현동','연성동','월곶동','은행동','장곡동','정왕동','정왕본동'],
+'41410':['광정동','군포동','궁내동','금정동','대야동','산본동','송부동','수리동','오금동','재궁동'],
+'41430':['고천동','내손동','부곡동','오전동','청계동'],
+'41450':['감북동','감일동','덕풍동','미사동','신장동','위례동','천현동','초이동','춘궁동'],
+'41461':['남사읍','동부동','모현읍','백암면','삼가동','양지면','역북동','원삼면','유림동','이동읍','중앙동','포곡읍'],
+'41463':['구갈동','구성동','기흥동','동백동','마북동','보라동','보정동','상갈동','상하동','서농동','신갈동','영덕동'],
+'41465':['동천동','상현동','성복동','신봉동','죽전동','풍덕천동'],
+'41480':['광탄면','교하동','금촌동','문산읍','법원읍','운정동','월롱면','장단면','적성면','조리읍','탄현면','파주읍','파평면'],
+'41500':['관고동','대월면','마장면','모가면','백사면','부발읍','설성면','신둔면','율면','장호원읍','중리동','증포동','창전동','호법면'],
+'41550':['고삼면','공도읍','금광면','대덕면','미양면','보개면','삼죽면','서운면','안성동','양성면','원곡면','일죽면','죽산면'],
+'41570':['고촌읍','구래동','김포본동','대곶면','마산동','사우동','양촌읍','운양동','월곶면','장기동','장기본동','통진읍','풍무동','하성면'],
+'41590':['기배동','남양읍','동탄동','마도면','매송면','반월동','병점동','봉담읍','비봉면','새솔동','서신면','송산면','양감면','우정읍','장안면','정남면','진안동','팔탄면','향남읍','화산동'],
+'41610':['경안동','곤지암읍','광남동','남종면','남한산성면','능평동','도척면','송정동','신현동','쌍령동','오포동','초월읍','탄벌동','퇴촌면'],
+'41630':['광적면','남면','백석읍','양주동','은현면','장흥면','회천동'],
+'41650':['가산면','관인면','군내면','내촌면','선단동','소흘읍','신북면','영북면','영중면','이동면','일동면','창수면','포천동','화현면'],
+'41670':['가남읍','강천면','금사면','대신면','북내면','산북면','세종대왕면','여흥동','오학동','점동면','중앙동','흥천면'],
+'41800':['군남면','미산면','백학면','신서면','연천읍','왕징면','장남면','전곡읍','중면','청산면'],
+'41820':['가평읍','북면','상면','설악면','조종면','청평면'],
+'41830':['강상면','강하면','개군면','단월면','서종면','양동면','양서면','양평읍','옥천면','용문면','지평면','청운면'],
+'43111':['가덕면','금천동','남일면','낭성면','문의면','미원면','성안동','영운동','용담·명암·산성동','용암동','중앙동','탑·대성동'],
+'43112':['남이면','모충동','분평동','사직동','사창동','산남동','성화·개신·죽림동','수곡동','현도면'],
+'43113':['가경동','강내면','강서동','복대동','봉명2·송정동','봉명동','오송읍','옥산면','운천·신봉동'],
+'43114':['내덕동','내수읍','북이면','오근장동','오창읍','우암동','율량·사천동'],
+'43130':['교현·안림동','교현동','금가면','노은면','달천동','대소원면','동량면','목행·용탄동','문화동','봉방동','산척면','살미면','성내·충인동','소태면','수안보면','신니면','앙성면','엄정면','연수동','용산동','주덕읍','중앙탑면','지현동','칠금·금릉동','호암·직동'],
+'43150':['교동','금성면','남현동','덕산면','백운면','봉양읍','송학면','수산면','신백동','영서동','용두동','의림지동','중앙동','청전동','청풍면','한수면','화산동'],
+'43720':['내북면','마로면','보은읍','산외면','삼승면','속리산면','수한면','장안면','탄부면','회남면','회인면'],
+'43730':['군북면','군서면','동이면','안남면','안내면','옥천읍','이원면','청산면','청성면'],
+'43740':['매곡면','상촌면','심천면','양강면','양산면','영동읍','용산면','용화면','추풍령면','학산면','황간면'],
+'43745':['도안면','증평읍'],
+'43750':['광혜원면','덕산읍','문백면','백곡면','이월면','진천읍','초평면'],
+'43760':['감물면','괴산읍','문광면','불정면','사리면','소수면','연풍면','장연면','청안면','청천면','칠성면'],
+'43770':['감곡면','금왕읍','대소면','맹동면','삼성면','생극면','소이면','원남면','음성읍'],
+'43800':['가곡면','단성면','단양읍','대강면','매포읍','어상천면','영춘면','적성면'],
+'44131':['광덕면','동면','목천읍','문성동','병천면','봉명동','북면','성남면','수신면','신방동','신안동','원성동','일봉동','중앙동','청룡동','풍세면'],
+'44133':['백석동','부성동','불당동','성거읍','성정동','성환읍','쌍용동','입장면','직산읍'],
+'44150':['계룡면','금학동','반포면','사곡면','신관동','신풍면','옥룡동','우성면','웅진동','월송동','유구읍','의당면','이인면','정안면','중학동','탄천면'],
+'44180':['남포면','대천동','미산면','성주면','오천면','웅천읍','주교면','주산면','주포면','천북면','청라면','청소면'],
+'44200':['도고면','둔포면','배방읍','선장면','송악면','신창면','염치읍','영인면','온양동','음봉면','인주면','탕정면'],
+'44210':['고북면','대산읍','동문동','부석면','부춘동','석남동','성연면','수석동','운산면','음암면','인지면','지곡면','팔봉면','해미면'],
+'44230':['가야곡면','강경읍','광석면','노성면','벌곡면','부적면','부창동','상월면','성동면','양촌면','연무읍','연산면','은진면','채운면','취암동'],
+'44250':['금암동','두마면','신도안면','엄사면'],
+'44270':['고대면','당진동','대호지면','면천면','석문면','송산면','송악읍','순성면','신평면','우강면','정미면','합덕읍'],
+'44710':['군북면','금산읍','금성면','남이면','남일면','복수면','부리면','제원면','진산면','추부면'],
+'44760':['구룡면','규암면','남면','내산면','부여읍','석성면','세도면','양화면','옥산면','외산면','은산면','임천면','장암면','초촌면','충화면','홍산면'],
+'44770':['기산면','마산면','마서면','문산면','비인면','서면','서천읍','시초면','장항읍','종천면','판교면','한산면','화양면'],
+'44790':['남양면','대치면','목면','비봉면','운곡면','장평면','정산면','청남면','청양읍','화성면'],
+'44800':['갈산면','결성면','광천읍','구항면','금마면','서부면','은하면','장곡면','홍동면','홍북읍','홍성읍'],
+'44810':['고덕면','광시면','대술면','대흥면','덕산면','봉산면','삽교읍','신암면','신양면','예산읍','오가면','응봉면'],
+'44825':['고남면','근흥면','남면','소원면','안면읍','원북면','이원면','태안읍'],
+'45111':['노송동','동서학동','삼천동','서서학동','서신동','완산동','중앙동','중화산동','평화동','풍남동','효자동'],
+'45113':['금암동','덕진동','송천동','여의동','우아동','인후동','조촌동','진북동','팔복동','혁신동','호성동'],
+'45130':['개정동','개정면','경암동','구암동','나운동','나포면','대야면','미성동','삼학동','서수면','성산면','소룡동','수송동','신풍동','옥구읍','옥도면','옥산면','옥서면','월명동','임피면','조촌동','중앙동','해신동','회현면','흥남동'],
+'45140':['금마면','남중동','낭산면','동산동','마동','망성면','모현동','삼기면','삼성동','성당면','송학동','신동','어양동','여산면','영등동','오산면','왕궁면','용동면','용안면','웅포면','인화동','중앙동','춘포면','팔봉동','평화동','함라면','함열읍','황등면'],
+'45180':['감곡면','고부면','내장상동','농소동','덕천면','북면','산내면','산외면','상교동','소성면','수성동','시기동','신태인읍','연지동','영원면','옹동면','이평면','입암면','장명동','정우면','초산동','칠보면','태인면'],
+'45190':['금동','금지면','노암동','대강면','대산면','덕과면','도통동','동충동','보절면','사매면','산내면','산동면','송동면','수지면','아영면','왕정동','운봉읍','이백면','인월면','주생면','주천면','죽항동','향교동'],
+'45210':['검산동','공덕면','광활면','교월동','금구면','금산면','만경읍','백구면','백산면','봉남면','부량면','성덕면','신풍동','요촌동','용지면','죽산면','진봉면','청하면','황산면'],
+'45710':['경천면','고산면','구이면','동상면','봉동읍','비봉면','삼례읍','상관면','소양면','용진읍','운주면','이서면','화산면'],
+'45720':['동향면','마령면','백운면','부귀면','상전면','성수면','안천면','용담면','정천면','주천면','진안읍'],
+'45730':['무주읍','무풍면','부남면','설천면','안성면','적상면'],
+'45740':['계남면','계북면','번암면','산서면','장계면','장수읍','천천면'],
+'45750':['강진면','관촌면','덕치면','삼계면','성수면','신덕면','신평면','오수면','운암면','임실읍','지사면','청웅면'],
+'45770':['구림면','금과면','동계면','복흥면','순창읍','쌍치면','유등면','인계면','적성면','팔덕면','풍산면'],
+'45790':['고수면','고창읍','공음면','대산면','무장면','부안면','상하면','성내면','성송면','신림면','심원면','아산면','해리면','흥덕면'],
+'45800':['계화면','동진면','백산면','변산면','보안면','부안읍','상서면','위도면','주산면','줄포면','진서면','하서면','행안면'],
+'46110':['대성동','동명동','만호동','목원동','부주동','부흥동','북항동','산정동','삼학동','삼향동','상동','신흥동','연동','연산동','옥암동','용당동','용해동','원산동','유달동','이로동','죽교동','하당동'],
+'46130':['광림동','국동','남면','대교동','돌산읍','동문동','둔덕동','만덕동','묘도동','문수동','미평동','삼산면','삼일동','서강동','소라면','시전동','쌍봉동','여서동','여천동','월호동','율촌면','주삼동','중앙동','충무동','한려동','화양면','화정면'],
+'46150':['낙안면','남제동','덕연동','도사동','매곡동','별량면','삼산동','상사면','서면','송광면','승주읍','왕조동','외서면','월등면','장천동','저전동','조곡동','주암면','중앙동','풍덕동','해룡면','향동','황전면'],
+'46170':['공산면','금남동','금천면','남평읍','노안면','다도면','다시면','동강면','문평면','반남면','봉황면','빛가람동','산포면','성북동','세지면','송월동','영강동','영산동','왕곡면','이창동'],
+'46230':['골약동','광양읍','광영동','금호동','다압면','봉강면','옥곡면','옥룡면','중마동','진상면','진월면','태인동'],
+'46710':['가사문학면','고서면','금성면','담양읍','대덕면','대전면','무정면','봉산면','수북면','용면','월산면','창평면'],
+'46720':['겸면','고달면','곡성읍','목사동면','삼기면','석곡면','오곡면','오산면','옥과면','입면','죽곡면'],
+'46730':['간전면','광의면','구례읍','마산면','문척면','산동면','용방면','토지면'],
+'46770':['고흥읍','과역면','금산면','남양면','대서면','도덕면','도양읍','도화면','동강면','동일면','두원면','봉래면','영남면','점암면','포두면','풍양면'],
+'46780':['겸백면','노동면','득량면','문덕면','미력면','벌교읍','보성읍','복내면','웅치면','율어면','조성면','회천면'],
+'46790':['능주면','도곡면','도암면','동면','동복면','백아면','사평면','이서면','이양면','청풍면','춘양면','한천면','화순읍'],
+'46800':['관산읍','대덕읍','부산면','안양면','용산면','유치면','장동면','장평면','장흥읍','회진면'],
+'46810':['강진읍','군동면','대구면','도암면','마량면','병영면','성전면','신전면','옴천면','작천면','칠량면'],
+'46820':['계곡면','마산면','문내면','북일면','북평면','산이면','삼산면','송지면','옥천면','해남읍','현산면','화산면','화원면','황산면'],
+'46830':['군서면','금정면','덕진면','도포면','미암면','삼호읍','서호면','시종면','신북면','영암읍','학산면'],
+'46840':['망운면','몽탄면','무안읍','삼향읍','운남면','일로읍','청계면','해제면','현경면'],
+'46860':['나산면','대동면','손불면','신광면','엄다면','월야면','학교면','함평읍','해보면'],
+'46870':['군남면','군서면','낙월면','대마면','묘량면','백수읍','법성면','불갑면','염산면','영광읍','홍농읍'],
+'46880':['남면','동화면','북이면','북일면','북하면','삼계면','삼서면','서삼면','장성읍','진원면','황룡면'],
+'46890':['고금면','군외면','금당면','금일읍','노화읍','보길면','생일면','소안면','신지면','약산면','완도읍','청산면'],
+'46900':['고군면','군내면','의신면','임회면','조도면','지산면','진도읍'],
+'46910':['도초면','비금면','신의면','안좌면','암태면','압해읍','임자면','자은면','장산면','증도면','지도읍','팔금면','하의면','흑산면'],
+'47111':['구룡포읍','대송면','대이동','동해면','상대동','송도동','연일읍','오천읍','장기면','제철동','청림동','해도동','호미곶면','효곡동'],
+'47113':['기계면','기북면','두호동','송라면','신광면','양학동','용흥동','우창동','장량동','죽도동','죽장면','중앙동','청하면','환여동','흥해읍'],
+'47130':['감포읍','강동면','건천읍','내남면','동천동','문무대왕면','보덕동','불국동','산내면','서면','선도동','성건동','안강읍','양남면','외동읍','용강동','월성동','중부동','천북면','현곡면','황남동','황성동','황오동'],
+'47150':['감문면','감천면','개령면','구성면','남면','농소면','대곡동','대덕면','대신동','대항면','봉산면','부항면','아포읍','양금동','어모면','율곡동','자산동','조마면','증산면','지례면','지좌동','평화남산동'],
+'47170':['강남동','길안면','남선면','남후면','녹전면','도산면','명륜동','북후면','서구동','서후면','송하동','안기동','예안면','옥동','와룡면','용상동','일직면','임동면','임하면','중구동','태화동','평화동','풍산읍','풍천면'],
+'47190':['고아읍','공단동','광평동','도개면','도량동','무을면','비산동','산동읍','상모사곡동','선산읍','선주원남동','송정동','신평동','양포동','옥성면','원평동','인동동','임오동','장천면','지산동','진미동','해평면','형곡동'],
+'47210':['가흥동','단산면','문수면','봉현면','부석면','상망동','순흥면','안정면','영주동','이산면','장수면','평은면','풍기읍','하망동','휴천동'],
+'47230':['고경면','금호읍','남부동','대창면','동부동','북안면','서부동','신녕면','완산동','임고면','자양면','중앙동','청통면','화남면','화북면','화산면'],
+'47250':['계림동','공검면','공성면','낙동면','남원동','내서면','동문동','동성동','모동면','모서면','북문동','사벌국면','신흥동','외남면','외서면','은척면','이안면','중동면','청리면','함창읍','화남면','화동면','화북면','화서면'],
+'47280':['가은읍','농암면','동로면','마성면','문경읍','산북면','산양면','영순면','점촌동','호계면'],
+'47290':['남부동','남산면','남천면','동부동','북부동','서부동','압량읍','와촌면','용성면','자인면','중방동','중앙동','진량읍','하양읍'],
+'47730':['가음면','구천면','금성면','다인면','단밀면','단북면','단촌면','봉양면','비안면','사곡면','신평면','안계면','안사면','안평면','옥산면','의성읍','점곡면','춘산면'],
+'47750':['부남면','안덕면','주왕산면','진보면','청송읍','파천면','현동면','현서면'],
+'47760':['석보면','수비면','영양읍','일월면','입암면','청기면'],
+'47770':['강구면','남정면','달산면','병곡면','영덕읍','영해면','지품면','창수면','축산면'],
+'47820':['각남면','각북면','금천면','매전면','운문면','이서면','청도읍','풍각면','화양읍'],
+'47830':['개진면','다산면','대가야읍','덕곡면','성산면','쌍림면','우곡면','운수면'],
+'47840':['가천면','금수면','대가면','벽진면','선남면','성주읍','수륜면','용암면','월항면','초전면'],
+'47850':['가산면','기산면','동명면','북삼읍','석적읍','약목면','왜관읍','지천면'],
+'47900':['감천면','개포면','보문면','예천읍','용궁면','용문면','유천면','은풍면','지보면','풍양면','호명면','효자면'],
+'47920':['명호면','물야면','법전면','봉성면','봉화읍','상운면','석포면','소천면','재산면','춘양면'],
+'47930':['근남면','금강송면','기성면','매화면','북면','온정면','울진읍','죽변면','평해읍','후포면'],
+'47940':['북면','서면','울릉읍'],
+'48121':['대산면','동읍','명곡동','봉림동','북면','의창동','팔룡동'],
+'48123':['가음정동','반송동','사파동','상남동','성주동','용지동','웅남동','중앙동'],
+'48125':['가포동','교방동','구산면','문화동','반월중앙동','산호동','오동동','완월동','월영동','자산동','진동면','진북면','진전면','합포동','현동'],
+'48127':['구암동','내서읍','봉암동','석전동','양덕동','합성동','회성동','회원동'],
+'48129':['경화동','덕산동','병암동','석동','여좌동','웅동동','웅천동','이동','자은동','충무동','태백동','풍호동'],
+'48170':['가호동','금곡면','금산면','내동면','대곡면','대평면','명석면','문산읍','미천면','사봉면','상대동','상봉동','상평동','성북동','수곡면','신안동','이반성면','이현동','일반성면','정촌면','중앙동','지수면','진성면','집현면','천전동','초장동','충무공동','판문동','평거동','하대동'],
+'48220':['광도면','도산면','도천동','명정동','무전동','미수동','봉평동','북신동','사량면','산양읍','욕지면','용남면','정량동','중앙동','한산면'],
+'48240':['곤명면','곤양면','남양동','동서금동','동서동','벌용동','사남면','사천읍','서포면','선구동','용현면','정동면','축동면','향촌동'],
+'48250':['내외동','대동면','동상동','부원동','북부동','불암동','삼안동','상동면','생림면','장유동','주촌면','진례면','진영읍','칠산서부동','한림면','활천동','회현동'],
+'48270':['가곡동','교동','내이동','내일동','단장면','무안면','부북면','산내면','산외면','삼랑진읍','삼문동','상남면','상동면','청도면','초동면','하남읍'],
+'48310':['거제면','고현동','남부면','능포동','동부면','둔덕면','사등면','상문동','수양동','아주동','연초면','옥포동','일운면','장목면','장승포동','장평동','하청면'],
+'48330':['강서동','덕계동','동면','물금읍','삼성동','상북면','서창동','소주동','양주동','원동면','중앙동','평산동','하북면'],
+'48720':['가례면','궁류면','낙서면','대의면','봉수면','부림면','용덕면','유곡면','의령읍','정곡면','지정면','칠곡면','화정면'],
+'48730':['가야읍','군북면','대산면','법수면','산인면','여항면','칠북면','칠서면','칠원읍','함안면'],
+'48740':['계성면','고암면','길곡면','남지읍','대지면','대합면','도천면','부곡면','성산면','영산면','유어면','이방면','장마면','창녕읍'],
+'48820':['개천면','거류면','고성읍','구만면','대가면','동해면','마암면','삼산면','상리면','영오면','영현면','하이면','하일면','회화면'],
+'48840':['고현면','남면','남해읍','미조면','삼동면','상주면','서면','설천면','이동면','창선면'],
+'48850':['고전면','금남면','금성면','북천면','악양면','양보면','옥종면','적량면','진교면','청암면','하동읍','화개면','횡천면'],
+'48860':['금서면','단성면','산청읍','삼장면','생비량면','생초면','시천면','신등면','신안면','오부면','차황면'],
+'48870':['마천면','백전면','병곡면','서상면','서하면','수동면','안의면','유림면','지곡면','함양읍','휴천면'],
+'48880':['가북면','가조면','거창읍','고제면','남상면','남하면','마리면','북상면','신원면','웅양면','위천면','주상면'],
+'48890':['가야면','가회면','대병면','대양면','덕곡면','묘산면','봉산면','삼가면','쌍백면','쌍책면','야로면','용주면','율곡면','적중면','청덕면','초계면','합천읍'],
+'50110':['건입동','구좌읍','노형동','도두동','봉개동','삼도동','삼양동','아라동','애월읍','연동','오라동','외도동','용담동','우도면','이도동','이호동','일도동','조천읍','추자면','한경면','한림읍','화북동'],
+'50130':['남원읍','대륜동','대정읍','대천동','동홍동','서홍동','성산읍','송산동','안덕면','영천동','예래동','정방동','중문동','중앙동','천지동','표선면','효돈동'],
+'51110':['강남동','교동','근화동','남면','남산면','동내면','동면','동산면','북산면','사북면','서면','석사동','소양동','신동면','신북읍','신사우동','약사명동','조운동','퇴계동','효자동','후평동'],
+'51130':['개운동','귀래면','단계동','단구동','명륜동','무실동','문막읍','반곡관설동','봉산동','부론면','소초면','신림면','우산동','원인동','일산동','중앙동','지정면','태장동','판부면','학성동','행구동','호저면','흥업면'],
+'51150':['강남동','강동면','경포동','교1동','교2동','구정면','내곡동','사천면','성덕동','성산면','송정동','연곡면','옥계면','옥천동','왕산면','주문진읍','중앙동','초당동','포남동','홍제동'],
+'51170':['동호동','망상동','묵호동','발한동','부곡동','북삼동','북평동','삼화동','송정동','천곡동'],
+'51190':['구문소동','문곡소도동','삼수동','상장동','장성동','철암동','황연동','황지동'],
+'51210':['교동','금호동','노학동','대포동','동명동','영랑동','조양동','청호동'],
+'51230':['가곡면','교동','근덕면','남양동','노곡면','도계읍','미로면','성내동','신기면','원덕읍','정라동','하장면'],
+'51720':['남면','내면','내촌면','두촌면','북방면','서면','서석면','영귀미면','홍천읍','화촌면'],
+'51730':['갑천면','강림면','공근면','둔내면','서원면','안흥면','우천면','청일면','횡성읍'],
+'51750':['김삿갓면','남면','무릉도원면','북면','산솔면','상동읍','영월읍','주천면','한반도면'],
+'51760':['대관령면','대화면','미탄면','방림면','봉평면','용평면','진부면','평창읍'],
+'51770':['고한읍','남면','북평면','사북읍','신동읍','여량면','임계면','정선읍','화암면'],
+'51780':['갈말읍','근남면','근북면','김화읍','동송읍','서면','철원읍'],
+'51790':['간동면','사내면','상서면','하남면','화천읍'],
+'51800':['국토정중앙면','동면','방산면','양구읍','해안면'],
+'51810':['기린면','남면','북면','상남면','서화면','인제읍'],
+'51820':['간성읍','거진읍','죽왕면','토성면','현내면'],
+'51830':['강현면','서면','손양면','양양읍','현남면','현북면'],
+};
+
+/* ══ API 엔드포인트 (신버전 URL + JSON 응답) ══ */
+const EP={
+  aptSale:  'https://apis.data.go.kr/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade',
+  aptRent:  'https://apis.data.go.kr/1613000/RTMSDataSvcAptRent/getRTMSDataSvcAptRent',
+  offiSale: 'https://apis.data.go.kr/1613000/RTMSDataSvcOffiTrade/getRTMSDataSvcOffiTrade',
+  offiRent: 'https://apis.data.go.kr/1613000/RTMSDataSvcOffiRent/getRTMSDataSvcOffiRent',
+  villaSale:'https://apis.data.go.kr/1613000/RTMSDataSvcRHTrade/getRTMSDataSvcRHTrade',
+  villaRent:'https://apis.data.go.kr/1613000/RTMSDataSvcRHRent/getRTMSDataSvcRHRent',
+  shSale:   'https://apis.data.go.kr/1613000/RTMSDataSvcSHTrade/getRTMSDataSvcSHTrade',
+  shRent:   'https://apis.data.go.kr/1613000/RTMSDataSvcSHRent/getRTMSDataSvcSHRent',
+  commSale: 'https://apis.data.go.kr/1613000/RTMSDataSvcNrgTrade/getRTMSDataSvcNrgTrade'
+};
+
+/* ══ 상태 ══ */
+let apiKey='', kakaoKey='';
+let allRows=[], filteredRows=[];
+let bnameSet={}, btypeSet={}, dtypeSet={};
+let sortCol=null, sortDir=1;
+let aucStats={salePm2:0, jeonsePm2:0, convPm2:0}; // 경매 분석용 ㎡당 평균
+let curPage=1;
+const PAGE=50;
+let unitMode='m2'; // 'm2' | 'py'
+let map, clusterGroup;
+let normalLayer, satelliteLayer; // 지도 레이어 (IIFE 전에 선언 필수 — let TDZ 방지)
+let geocodeCache={}; // dong → {lat,lng}
+let selectedLawd='', selectedSido='';
+// ── 구역 선택 필터 (복수 구역) ──
+let areaBoundsList=[], areaRects=[], areaTempRect=null;
+let areaDrawMode=false, areaStart=null;
+let mapRows=[]; // 지도용: 칩 필터만 적용 (구역 필터 없음)
+
+/* ══ 초기화 ══ */
+(function init(){
+  apiKey=localStorage.getItem('re_api_key')||'';
+  kakaoKey=localStorage.getItem('re_kakao_key')||'';
+  if(apiKey){
+    document.getElementById('apiKeyInput').value=apiKey;
+    setStatus('apiKeyStatus','✅ 저장됨',true);
+    document.getElementById('apiKeySavedRow').style.display='flex';
+    document.getElementById('apiKeyInputWrap').style.display='none';
+  }
+  if(kakaoKey){
+    document.getElementById('kakaoKeyInput').value=kakaoKey;
+    setStatus('kakaoKeyStatus','✅ 저장됨',true);
+    document.getElementById('kakaoKeySavedRow').style.display='flex';
+    document.getElementById('kakaoKeyInputWrap').style.display='none';
+  }
+
+  const sidoSel=document.getElementById('sidoSel');
+  SIDO_LIST.forEach(s=>{const o=new Option(s.n,s.c);sidoSel.add(o);});
+
+  // 기간 옵션
+  const now=new Date();
+  ['fromMonth','toMonth'].forEach(id=>{
+    const sel=document.getElementById(id);
+    for(let i=35;i>=0;i--){
+      const d=new Date(now.getFullYear(),now.getMonth()-i,1);
+      const v=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0');
+      sel.add(new Option(d.getFullYear()+'년 '+(d.getMonth()+1)+'월',v));
+    }
+  });
+  document.getElementById('fromMonth').value=(()=>{const d=new Date(now.getFullYear(),now.getMonth()-11,1);return d.getFullYear()+String(d.getMonth()+1).padStart(2,'0');})();
+  document.getElementById('toMonth').value=now.getFullYear()+String(now.getMonth()+1).padStart(2,'0');
+
+  initMap();
+})();
+
+function setStatus(id,msg,ok){const el=document.getElementById(id);el.textContent=msg;el.className='key-status '+(ok?'ok':'err');}
+function saveApiKey(){
+  const v=document.getElementById('apiKeyInput').value.trim();if(!v)return;
+  apiKey=v;localStorage.setItem('re_api_key',v);setStatus('apiKeyStatus','✅ 저장됨',true);
+  document.getElementById('apiKeySavedRow').style.display='flex';
+  document.getElementById('apiKeyInputWrap').style.display='none';
+}
+function saveKakaoKey(){
+  const v=document.getElementById('kakaoKeyInput').value.trim();if(!v)return;
+  kakaoKey=v;localStorage.setItem('re_kakao_key',v);setStatus('kakaoKeyStatus','✅ 저장됨',true);
+  document.getElementById('kakaoKeySavedRow').style.display='flex';
+  document.getElementById('kakaoKeyInputWrap').style.display='none';
+}
+function toggleKeyInput(type){
+  const wrap=document.getElementById(type==='api'?'apiKeyInputWrap':'kakaoKeyInputWrap');
+  const isHidden=wrap.style.display==='none';
+  wrap.style.display=isHidden?'block':'none';
+  const btn=document.querySelector(`#${type==='api'?'apiKeySavedRow':'kakaoKeySavedRow'} .key-edit-btn`);
+  btn.textContent=isHidden?'닫기 ▴':'수정 ▾';
+}
+
+/* ══ 지도 레이어 ══ */
+function setMapLayer(mode) {
+  if (mode === 'satellite') {
+    if (!map.hasLayer(satelliteLayer)) { map.addLayer(satelliteLayer); }
+    if (map.hasLayer(normalLayer))    { map.removeLayer(normalLayer); }
+    document.getElementById('layerNormalBtn').classList.remove('active');
+    document.getElementById('layerSatelliteBtn').classList.add('active');
+  } else {
+    if (!map.hasLayer(normalLayer))    { map.addLayer(normalLayer); }
+    if (map.hasLayer(satelliteLayer))  { map.removeLayer(satelliteLayer); }
+    document.getElementById('layerNormalBtn').classList.add('active');
+    document.getElementById('layerSatelliteBtn').classList.remove('active');
+  }
+}
+
+
+/* ══ 지도 초기화 ══ */
+function initMap(){
+  map=L.map('leafletMap',{zoomControl:true}).setView([36.5,127.8],7);
+  normalLayer   = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap',maxZoom:19});
+  satelliteLayer= L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{attribution:'© Esri',maxZoom:19});
+  normalLayer.addTo(map);
+  clusterGroup=L.markerClusterGroup({maxClusterRadius:60,showCoverageOnHover:false,
+    iconCreateFunction:function(cluster){
+      const n=cluster.getChildCount();
+      const sz=n>100?50:n>50?44:38;
+      return L.divIcon({html:`<div style="background:rgba(37,99,235,.85);color:#fff;border-radius:50%;width:${sz}px;height:${sz}px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:${sz>44?15:13}px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3);">${n}</div>`,className:'',iconSize:[sz,sz]});
+    }
+  });
+  map.addLayer(clusterGroup);
+
+  // ── 구역 드래그 그리기 이벤트 ──
+  map.on('mousedown',function(e){
+    if(!areaDrawMode)return;
+    L.DomEvent.stop(e.originalEvent);
+    areaStart=e.latlng;
+    if(areaTempRect){map.removeLayer(areaTempRect);areaTempRect=null;}
+  });
+  map.on('mousemove',function(e){
+    if(!areaDrawMode||!areaStart)return;
+    if(areaTempRect)map.removeLayer(areaTempRect);
+    areaTempRect=L.rectangle([areaStart,e.latlng],
+      {color:'#2563eb',weight:2,fillOpacity:0.1,dashArray:'6,4',interactive:false}).addTo(map);
+  });
+  map.on('mouseup',function(e){
+    if(!areaDrawMode||!areaStart)return;
+    if(areaTempRect){map.removeLayer(areaTempRect);areaTempRect=null;}
+    const bounds=L.latLngBounds(areaStart,e.latlng);
+    areaStart=null;
+    // 너무 작은 드래그는 무시 (30m 이상이면 허용)
+    let added=false;
+    if(bounds.isValid()&&bounds.getNorthEast().distanceTo(bounds.getSouthWest())>30){
+      areaBoundsList.push(bounds);
+      rebuildAreaRects();
+      document.getElementById('areaBtnClear').style.display='inline-flex';
+      updateChipsForArea();
+      added=true;
+    }
+    // 드로우 모드 종료
+    areaDrawMode=false;
+    const btn=document.getElementById('areaBtnDraw');
+    btn.textContent=areaBoundsList.length>0?'📐 구역 추가 ('+areaBoundsList.length+'개)':'📐 구역 선택';
+    btn.classList.remove('drawing');
+    map.dragging.enable();
+    map.getContainer().style.cursor='';
+    applyBname();
+  });
+}
+
+/* ══ 구역 선택 필터 ══ */
+function toggleAreaDraw(){
+  areaDrawMode=!areaDrawMode;
+  const btn=document.getElementById('areaBtnDraw');
+  if(areaDrawMode){
+    btn.textContent='✏️ 드래그로 구역 그리기...';
+    btn.classList.add('drawing');
+    map.dragging.disable();
+    map.getContainer().style.cursor='crosshair';
+  } else {
+    btn.textContent=areaBoundsList.length>0?'📐 구역 추가 ('+areaBoundsList.length+'개)':'📐 구역 선택';
+    btn.classList.remove('drawing');
+    map.dragging.enable();
+    map.getContainer().style.cursor='';
+    if(areaTempRect){map.removeLayer(areaTempRect);areaTempRect=null;}
+    areaStart=null;
+  }
+}
+/* 구역 전체를 areaBoundsList 기준으로 다시 그림 (번호 재정렬 포함) */
+function rebuildAreaRects(){
+  areaRects.forEach(({rect,labelMarker})=>{map.removeLayer(rect);map.removeLayer(labelMarker);});
+  areaRects=[];
+  areaBoundsList.forEach((bounds,i)=>{
+    const idx=i+1;
+    const rect=L.rectangle(bounds,{color:'#2563eb',weight:2,fillOpacity:0.08,dashArray:'6,4',interactive:false}).addTo(map);
+    const center=bounds.getCenter();
+    const label=L.divIcon({
+      html:`<div style="position:relative;display:inline-block;">
+        <div style="background:#2563eb;color:#fff;border-radius:50%;width:20px;height:20px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.4);">${idx}</div>
+        <div onclick="removeArea(${i})" title="이 구역 삭제" style="position:absolute;top:-5px;right:-5px;background:#dc2626;color:#fff;border-radius:50%;width:13px;height:13px;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.5);">×</div>
+      </div>`,
+      className:'',iconSize:[26,26],iconAnchor:[10,10]
+    });
+    const labelMarker=L.marker(center,{icon:label,interactive:true}).addTo(map);
+    areaRects.push({rect,labelMarker});
+  });
+}
+/* 특정 구역 개별 삭제 */
+function removeArea(i){
+  areaBoundsList.splice(i,1);
+  rebuildAreaRects();
+  const btn=document.getElementById('areaBtnDraw');
+  if(areaBoundsList.length===0){
+    document.getElementById('areaBtnClear').style.display='none';
+    document.getElementById('areaCount').textContent='';
+    btn.textContent='📐 구역 선택';
+    resetChipsAll();
+  } else {
+    btn.textContent='📐 구역 추가 ('+areaBoundsList.length+'개)';
+  }
+  updateChipsForArea();
+  applyBname();
+}
+function clearAreaFilter(){
+  areaBoundsList=[];
+  areaRects.forEach(({rect,labelMarker})=>{map.removeLayer(rect);map.removeLayer(labelMarker);});
+  areaRects=[];
+  if(areaTempRect){map.removeLayer(areaTempRect);areaTempRect=null;}
+  areaDrawMode=false; areaStart=null;
+  const btn=document.getElementById('areaBtnDraw');
+  btn.textContent='📐 구역 선택';
+  btn.classList.remove('drawing');
+  map.dragging.enable();
+  map.getContainer().style.cursor='';
+  document.getElementById('areaBtnClear').style.display='none';
+  document.getElementById('areaCount').textContent='';
+  // 칩 전체 선택으로 복원
+  resetChipsAll();
+  applyBname();
+}
+
+/* ══ 입찰 물건 핀 ══ */
+let bidTargetMarker = null;
+
+async function setBidTarget() {
+  const addr = (document.getElementById('bidTargetAddr').value || '').trim();
+  if (bidTargetMarker) { map.removeLayer(bidTargetMarker); bidTargetMarker = null; }
+  document.getElementById('legendBidTarget').style.display = 'none';
+
+  if (!addr) { document.getElementById('bidTargetStatus').textContent = ''; return; }
+  if (!kakaoKey) {
+    document.getElementById('bidTargetStatus').textContent = '⚠️ 카카오 API 키가 필요합니다';
+    return;
+  }
+
+  document.getElementById('bidTargetStatus').textContent = '🔍 검색 중...';
+  try {
+    // 1) 주소 검색 시도
+    let doc = null;
+    const r1 = await fetch(
+      `https://dapi.kakao.com/v2/local/search/address.json?query=${encodeURIComponent(addr)}&size=1`,
+      { headers: { Authorization: `KakaoAK ${kakaoKey}` } }
+    );
+    const d1 = await r1.json();
+    if (d1.documents?.length) {
+      doc = d1.documents[0];
+    } else {
+      // 2) 주소 검색 실패 → 키워드(건물명) 검색 폴백
+      const r2 = await fetch(
+        `https://dapi.kakao.com/v2/local/search/keyword.json?query=${encodeURIComponent(addr)}&size=1`,
+        { headers: { Authorization: `KakaoAK ${kakaoKey}` } }
+      );
+      const d2 = await r2.json();
+      if (d2.documents?.length) {
+        doc = { y: d2.documents[0].y, x: d2.documents[0].x,
+                address_name: d2.documents[0].road_address_name || d2.documents[0].address_name || d2.documents[0].place_name };
+      }
+    }
+    if (!doc) {
+      document.getElementById('bidTargetStatus').textContent = '❌ 주소/건물명을 찾을 수 없습니다';
+      return;
+    }
+    const lat = parseFloat(doc.y), lng = parseFloat(doc.x);
+    const fullAddr = doc.address_name || addr;
+
+    // 붉은 물방울 모양 핀 + 별표
+    const icon = L.divIcon({
+      html: `<div style="position:relative;width:34px;height:46px;display:flex;flex-direction:column;align-items:center;">
+        <div style="width:34px;height:34px;background:#dc2626;border:3px solid white;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 3px 10px rgba(220,38,38,.6);display:flex;align-items:center;justify-content:center;">
+          <span style="transform:rotate(45deg);font-size:16px;line-height:1;color:white;text-shadow:0 1px 2px rgba(0,0,0,.3);">★</span>
+        </div>
+        <div style="position:absolute;bottom:0;width:4px;height:12px;background:#dc2626;border-radius:0 0 2px 2px;box-shadow:0 2px 4px rgba(0,0,0,.3);"></div>
+      </div>`,
+      className: '',
+      iconSize: [34, 46],
+      iconAnchor: [17, 46],
+      popupAnchor: [0, -48]
+    });
+
+    bidTargetMarker = L.marker([lat, lng], { icon, zIndexOffset: 2000 });
+    bidTargetMarker.bindPopup(
+      `<div style="font-size:13px;font-weight:700;color:#dc2626;margin-bottom:4px;">📍 입찰 물건</div>
+       <div style="font-size:12px;color:#374151;">${fullAddr}</div>`,
+      { maxWidth: 280 }
+    );
+    bidTargetMarker.addTo(map);
+    bidTargetMarker.openPopup();
+    map.setView([lat, lng], Math.max(map.getZoom(), 16));
+    document.getElementById('bidTargetStatus').textContent = '✅ ' + fullAddr;
+    document.getElementById('legendBidTarget').style.display = 'flex';
+  } catch(e) {
+    document.getElementById('bidTargetStatus').textContent = '❌ 조회 실패';
+  }
+}
+
+function clearBidTarget() {
+  if (bidTargetMarker) { map.removeLayer(bidTargetMarker); bidTargetMarker = null; }
+  document.getElementById('bidTargetStatus').textContent = '';
+  document.getElementById('legendBidTarget').style.display = 'none';
+}
+
+/* ══ 탭 전환 ══ */
+function switchTab(t){
+  document.getElementById('tabMapBtn').className='tab-btn'+(t==='map'?' active':'');
+  document.getElementById('tabDataBtn').className='tab-btn'+(t==='data'?' active':'');
+  document.getElementById('mapPane').style.display=t==='map'?'flex':'none';
+  document.getElementById('dataPane').style.display=t==='data'?'flex':'none';
+  if(t==='map')setTimeout(()=>map.invalidateSize(),50);
+}
+
+/* ══ 필터 UI ══ */
+function toggleAll(g){const cbs=document.querySelectorAll(`input[name="${g}"]`);const all=[...cbs].every(c=>c.checked);cbs.forEach(c=>c.checked=!all);}
+function onSidoChange(){
+  const code=document.getElementById('sidoSel').value;
+  selectedSido=code;
+  const sel=document.getElementById('sigunguSel');
+  sel.innerHTML='<option value="">시·군·구</option>';
+  document.getElementById('dongSel').innerHTML='<option value="">읍·면·동 전체</option>';
+  if(code&&SIGUNGU_MAP[code])SIGUNGU_MAP[code].forEach(s=>sel.add(new Option(s.n,s.c)));
+}
+function onSigunguChange(){
+  selectedLawd=document.getElementById('sigunguSel').value;
+  const sel=document.getElementById('dongSel');
+  sel.innerHTML='<option value="">읍·면·동 전체</option>';
+  if(!selectedLawd)return;
+  const dongs=DONG_MAP[selectedLawd]||[];
+  dongs.forEach(d=>sel.add(new Option(d,d)));
+}
+function onDongChange(){
+  if(allRows.length>0)applyBname();
+}
+function onPeriodMode(){
+  const v=document.querySelector('input[name=periodMode]:checked').value;
+  document.getElementById('recentPanel').style.display=v==='recent'?'block':'none';
+  document.getElementById('customPanel').style.display=v==='custom'?'flex':'none';
+}
+function setUnit(u){
+  unitMode=u;
+  document.getElementById('unitM2').className='unit-btn'+(u==='m2'?' active':'');
+  document.getElementById('unitPy').className='unit-btn'+(u==='py'?' active':'');
+  document.getElementById('areaHint').textContent=u==='py'?'1평 ≈ 3.305㎡':'';
+}
+function resetFilters(){
+  document.querySelectorAll('input[name=btype]').forEach(c=>c.checked=true);
+  document.querySelectorAll('input[name=dtype]').forEach(c=>c.checked=true);
+  document.getElementById('sidoSel').value='';
+  document.getElementById('sigunguSel').innerHTML='<option value="">시·군·구</option>';
+  document.getElementById('dongSel').innerHTML='<option value="">읍·면·동 전체</option>';
+  document.getElementById('areaMin').value='';document.getElementById('areaMax').value='';
+  document.getElementById('buildFrom').value='';document.getElementById('buildTo').value='';
+  selectedLawd='';selectedSido='';
+}
+
+/* ══ 기간 계산 ══ */
+function getMonths(){
+  const mode=document.querySelector('input[name=periodMode]:checked').value;
+  if(mode==='recent'){
+    const n=parseInt(document.getElementById('recentSel').value);
+    const now=new Date();const months=[];
+    for(let i=n-1;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);months.push(d.getFullYear()+String(d.getMonth()+1).padStart(2,'0'));}
+    return months;
+  }
+  const from=document.getElementById('fromMonth').value,to=document.getElementById('toMonth').value;
+  const months=[];let y=parseInt(from.slice(0,4)),m=parseInt(from.slice(4,6));
+  const ty=parseInt(to.slice(0,4)),tm=parseInt(to.slice(4,6));
+  while(y<ty||(y===ty&&m<=tm)){months.push(y+String(m).padStart(2,'0'));m++;if(m>12){m=1;y++;}}
+  return months;
+}
+
+/* ══ API 호출 (JSON 방식 — dandypark 동일) ══ */
+async function fetchPage(ep,lawd,ym,page){
+  const params=new URLSearchParams({
+    serviceKey:apiKey,LAWD_CD:lawd,DEAL_YMD:ym,
+    pageNo:page,numOfRows:100,_type:'json'
+  });
+  const res=await fetch(`${ep}?${params}`);
+  if(!res.ok)throw new Error(`HTTP ${res.status}`);
+  const data=await res.json();
+  const body=data?.response?.body;
+  if(!body)throw new Error('응답 형식 오류');
+  const total=body.totalCount||0;
+  // API마다 구조 다름: items.item (오피스텔) vs items 직접 배열 (연립다세대)
+  const rawItems=body.items;
+  let items=Array.isArray(rawItems)?rawItems:(rawItems?.item??[]);
+  if(!Array.isArray(items))items=items?[items]:[];
+  return{total,items};
+}
+async function fetchAll(ep,lawd,ym){
+  const{total,items}=await fetchPage(ep,lawd,ym,1);
+  let all=[...items];
+  const pages=Math.ceil(total/100);
+  for(let p=2;p<=pages;p++){const{items:more}=await fetchPage(ep,lawd,ym,p);all=[...all,...more];}
+  return all;
+}
+
+/* ══ 데이터 파싱 (JSON 필드명) ══ */
+function pPrice(s){if(!s)return null;const n=parseInt(s.toString().replace(/[^0-9]/g,''),10);return isNaN(n)?null:n*10000;}
+function parseRow(raw,btype,dtype,ym){
+  // 건물 유형별 필드명 분기
+  let name,area,floor;
+  const dong=(raw.umdNm||'').toString().trim();
+  // 지번: jibun 필드 또는 bonbun-bubun 조합
+  const jibun=(raw.jibun||(raw.bonbun?raw.bonbun+(raw.bubun&&raw.bubun!=='0'?'-'+raw.bubun:''):'')  ).toString().trim();
+
+  if(btype==='단독/다가구'){
+    // 단독/다가구는 건물명 없음 → 법정동+지번으로 표시
+    name=(dong+' '+jibun).trim()||'(단독/다가구)';
+    area=parseFloat(raw.totalFloorAr||raw.excluUseAr||0)||0; // 연면적
+    floor=(raw.floor||'').toString().trim();
+  } else if(btype==='상가'){
+    // 상업업무용은 건물명 없음 → 법정동+지번으로 표시
+    name=(dong+' '+jibun).trim()||'(상가)';
+    area=parseFloat(raw.excluUseAr||raw.totalFloorAr||0)||0;
+    floor=(raw.floorNo||raw.floor||'').toString().trim();
+  } else {
+    // 아파트·오피스텔·연립다세대
+    name=(raw.aptNm||raw.offiNm||raw.mhouseNm||'(이름없음)').toString().trim();
+    area=parseFloat(raw.excluUseAr||0)||0;
+    floor=(raw.floor||'').toString().trim();
+  }
+
+  const rawMonthly=parseFloat(raw.monthlyRent||0)||0;
+  const actualDtype=dtype==='rent'?(rawMonthly>0?'월세':'전세'):'매매';
+  return{btype,dtype:actualDtype,
+    name,dong,jibun,area,floor,
+    buildYear:(raw.buildYear||'').toString().trim(),
+    dealY:(raw.dealYear||'').toString().trim(),
+    dealM:(raw.dealMonth||'').toString().trim(),
+    dealD:(raw.dealDay||'').toString().trim(),
+    price:dtype==='sale'?pPrice(raw.dealAmount):null,
+    deposit:dtype==='rent'?pPrice(raw.deposit):null,
+    monthly:dtype==='rent'?rawMonthly:null,
+    ym,lat:null,lng:null};
+}
+
+/* ══ 메인 조회 ══ */
+async function doSearch(){
+  if(!apiKey){alert('공공데이터 API 키를 먼저 입력하고 저장해주세요.');return;}
+  const lawd=document.getElementById('sigunguSel').value;
+  if(!lawd){alert('시/군/구를 선택해주세요.');return;}
+  const btypes=[...document.querySelectorAll('input[name=btype]:checked')].map(c=>c.value);
+  const dtypes=[...document.querySelectorAll('input[name=dtype]:checked')].map(c=>c.value);
+  if(!btypes.length||!dtypes.length){alert('건물 유형과 거래 유형을 하나 이상 선택해주세요.');return;}
+  const months=getMonths();if(!months.length){alert('기간을 확인해주세요.');return;}
+
+  const tasks=[];
+  months.forEach(ym=>{
+    if(btypes.includes('apt')){
+      if(dtypes.includes('sale'))tasks.push({ep:'aptSale',ym,btype:'아파트',dtype:'sale'});
+      if(dtypes.includes('jeonse')||dtypes.includes('monthly'))tasks.push({ep:'aptRent',ym,btype:'아파트',dtype:'rent'});
+    }
+    if(btypes.includes('offi')){
+      if(dtypes.includes('sale'))tasks.push({ep:'offiSale',ym,btype:'오피스텔',dtype:'sale'});
+      if(dtypes.includes('jeonse')||dtypes.includes('monthly'))tasks.push({ep:'offiRent',ym,btype:'오피스텔',dtype:'rent'});
+    }
+    if(btypes.includes('villa')){
+      if(dtypes.includes('sale'))tasks.push({ep:'villaSale',ym,btype:'연립다세대',dtype:'sale'});
+      if(dtypes.includes('jeonse')||dtypes.includes('monthly'))tasks.push({ep:'villaRent',ym,btype:'연립다세대',dtype:'rent'});
+    }
+    if(btypes.includes('sh')){
+      if(dtypes.includes('sale'))tasks.push({ep:'shSale',ym,btype:'단독/다가구',dtype:'sale'});
+      if(dtypes.includes('jeonse')||dtypes.includes('monthly'))tasks.push({ep:'shRent',ym,btype:'단독/다가구',dtype:'rent'});
+    }
+    if(btypes.includes('comm')){
+      // 상업업무용은 매매만 존재
+      if(dtypes.includes('sale'))tasks.push({ep:'commSale',ym,btype:'상가',dtype:'sale'});
+    }
+  });
+
+  setLoading(true,tasks.length);allRows=[];
+  // 면적 변환 (평→㎡)
+  const am=parseFloat(document.getElementById('areaMin').value)||0;
+  const ax=parseFloat(document.getElementById('areaMax').value)||Infinity;
+  const aMin=unitMode==='py'?am*3.305:am;
+  const aMax=unitMode==='py'?ax*3.305:ax;
+  const bFrom=parseInt(document.getElementById('buildFrom').value)||0;
+  const bTo=parseInt(document.getElementById('buildTo').value)||9999;
+  const needJeonse=dtypes.includes('jeonse'), needMonthly=dtypes.includes('monthly');
+
+  let done=0;
+  const BATCH=8;
+  for(let i=0;i<tasks.length;i+=BATCH){
+    await Promise.all(tasks.slice(i,i+BATCH).map(async t=>{
+      try{
+        const items=await fetchAll(EP[t.ep],lawd,t.ym);
+        items.forEach(item=>{
+          const row=parseRow(item,t.btype,t.dtype,t.ym);
+          if(row.dtype==='전세'&&!needJeonse)return;
+          if(row.dtype==='월세'&&!needMonthly)return;
+          if(aMin>0&&row.area>0&&row.area<aMin)return;
+          if(ax<Infinity&&row.area>0&&row.area>aMax)return;
+          const by=parseInt(row.buildYear)||0;
+          if(by&&bFrom&&by<bFrom)return;
+          if(by&&bTo<9999&&by>bTo)return;
+          allRows.push(row);
+        });
+      }catch(e){console.warn(t.ep,t.ym,e.message);}
+      done++;updateProg(done,tasks.length);
+    }));
+  }
+
+  setLoading(false,tasks.length);
+  populateDongs();
+  geocodeCache={};
+  await geocodeRows(lawd);
+  // 새 조회 시 구역 필터 초기화 (지도 레이어 제거만)
+  areaBoundsList=[];
+  areaRects.forEach(({rect,labelMarker})=>{try{map.removeLayer(rect);map.removeLayer(labelMarker);}catch(e){}});
+  areaRects=[];
+  if(areaTempRect){try{map.removeLayer(areaTempRect);}catch(e){}areaTempRect=null;}
+  areaDrawMode=false;areaStart=null;
+  document.getElementById('areaBtnClear').style.display='none';
+  document.getElementById('areaCount').textContent='';
+  buildBname();applyBname();
+  const _mis=document.getElementById('mapInitState');if(_mis)_mis.style.display='none';
+  const _ac=document.getElementById('areaCtrl');if(_ac)_ac.style.display='flex';
+  document.getElementById('areaBtnDraw').textContent='📐 구역 선택';
+  // 지도 중심 이동
+  const ctr=SG_CENTER[lawd];
+  if(ctr)map.setView(ctr,13);
+}
+
+/* ══ 동 목록 (검색 결과에서 추출) ══ */
+function populateDongs(){
+  const sel=document.getElementById('dongSel');
+  const prev=sel.value;
+  // 조회 결과에서 동 목록 완전 재구성
+  const dongs=[...new Set(allRows.map(r=>r.dong).filter(Boolean))].sort();
+  sel.innerHTML='<option value="">읍·면·동 전체</option>';
+  dongs.forEach(d=>sel.add(new Option(d,d)));
+  if(prev&&dongs.includes(prev))sel.value=prev;
+}
+
+/* ══ 지오코딩 ══ */
+async function geocodeRows(lawd){
+  const sgName=(()=>{for(const s of SIDO_LIST){const sg=(SIGUNGU_MAP[s.c]||[]).find(x=>x.c===lawd);if(sg)return s.n+' '+sg.n;}return '';})();
+  const ctr=SG_CENTER[lawd];
+
+  if(kakaoKey){
+    // 지번 단위 정밀 지오코딩 — 동+지번 조합별로 캐싱
+    const uniqueKeys=[...new Set(allRows.map(r=>(r.dong||'')+'__'+(r.jibun||'')))];
+    for(const key of uniqueKeys){
+      if(geocodeCache[key])continue;
+      const sep=key.indexOf('__');
+      const dong=key.slice(0,sep);
+      const jibun=key.slice(sep+2);
+      if(!dong)continue;
+      try{
+        // 지번 있으면 "부산 남구 대연동 892-38", 없으면 "부산 남구 대연동"
+        const q=encodeURIComponent(sgName+' '+dong+(jibun?' '+jibun:''));
+        const res=await fetch(`https://dapi.kakao.com/v2/local/search/address.json?query=${q}&size=1`,{headers:{Authorization:`KakaoAK ${kakaoKey}`}});
+        const data=await res.json();
+        if(data.documents&&data.documents.length){
+          geocodeCache[key]={lat:parseFloat(data.documents[0].y),lng:parseFloat(data.documents[0].x)};
+        }
+      }catch(e){}
+      await new Promise(r=>setTimeout(r,60)); // API 속도제한 방지
+    }
+  }
+
+  // 좌표 할당
+  allRows.forEach(r=>{
+    const key=(r.dong||'')+'__'+(r.jibun||'');
+    const hit=geocodeCache[key];
+    if(hit){
+      // 정밀 지번 좌표 — 같은 지번 건물 간 극소 지터 (~5m)
+      r.lat=hit.lat+(Math.random()-.5)*0.00008;
+      r.lng=hit.lng+(Math.random()-.5)*0.00008;
+    } else {
+      // 지오코딩 실패 → 시군구 중심 기준 랜덤 분산
+      r.lat=(ctr?ctr[0]:36.5)+(Math.random()-.5)*.04;
+      r.lng=(ctr?ctr[1]:127.8)+(Math.random()-.5)*.04;
+    }
+  });
+}
+
+/* ══ 마커 색상 ══ */
+function markerStyle(btype,dtype){
+  if(btype==='아파트'&&dtype==='매매')return{fill:'#f59e0b',stroke:'#d97706'};
+  if(btype==='아파트')return{fill:'#fcd34d',stroke:'#f59e0b'};
+  if(btype==='오피스텔'&&dtype==='매매')return{fill:'#3b82f6',stroke:'#1d4ed8'};
+  if(btype==='오피스텔')return{fill:'#67e8f9',stroke:'#0891b2'};
+  if(btype==='연립다세대'&&dtype==='매매')return{fill:'#4ade80',stroke:'#16a34a'};
+  if(btype==='연립다세대')return{fill:'#fca5a5',stroke:'#dc2626'};
+  if(btype==='단독/다가구'&&dtype==='매매')return{fill:'#a78bfa',stroke:'#7c3aed'};
+  if(btype==='단독/다가구')return{fill:'#ddd6fe',stroke:'#7c3aed'};
+  if(btype==='상가')return{fill:'#fb923c',stroke:'#ea580c'};
+  return{fill:'#94a3b8',stroke:'#64748b'};
+}
+
+/* ══ 건물유형·거래유형·건물명 필터 ══ */
+function buildBname(){
+  // 건물유형
+  const btypes=[...new Set(allRows.map(r=>r.btype).filter(Boolean))].sort();
+  btypeSet={};btypes.forEach(b=>btypeSet[b]=true);
+  renderBtypeChips();
+  // 거래유형
+  const dtypes=[...new Set(allRows.map(r=>r.dtype).filter(Boolean))];
+  const dtypeOrder=['매매','전세','월세'];
+  dtypeSet={};
+  dtypeOrder.filter(d=>dtypes.includes(d)).forEach(d=>dtypeSet[d]=true);
+  renderDtypeChips();
+  // 건물명
+  const names=[...new Set(allRows.map(r=>r.name))].sort();
+  bnameSet={};names.forEach(n=>bnameSet[n]=true);
+  renderBnameChips();
+  document.getElementById('bnamePanel').style.display=names.length?'block':'none';
+}
+
+function renderBtypeChips(){
+  const c=document.getElementById('btypeChips');c.innerHTML='';
+  Object.keys(btypeSet).forEach(b=>{
+    const chip=document.createElement('label');
+    chip.className='bname-chip'+(btypeSet[b]?' active':'');
+    chip.innerHTML=`<input type="checkbox" ${btypeSet[b]?'checked':''} onchange="onBtypeChange('${b}',this.checked)"> ${b}`;
+    c.appendChild(chip);
+  });
+}
+function renderDtypeChips(){
+  const c=document.getElementById('dtypeChips');c.innerHTML='';
+  Object.keys(dtypeSet).forEach(d=>{
+    const chip=document.createElement('label');
+    chip.className=`bname-chip dtype-${d}`+(dtypeSet[d]?' active':'');
+    chip.innerHTML=`<input type="checkbox" ${dtypeSet[d]?'checked':''} onchange="onDtypeChange('${d}',this.checked)"> ${d}`;
+    c.appendChild(chip);
+  });
+}
+function renderBnameChips(){
+  const q=document.getElementById('bnameSearchInp').value.toLowerCase();
+  const c=document.getElementById('bnameChips');c.innerHTML='';
+  Object.keys(bnameSet).filter(n=>!q||n.toLowerCase().includes(q)).forEach(name=>{
+    const chip=document.createElement('label');
+    chip.className='bname-chip'+(bnameSet[name]?' active':'');
+    chip.innerHTML=`<input type="checkbox" ${bnameSet[name]?'checked':''} onchange="onBnameChange('${name.replace(/'/g,"\\'")}',this.checked)"> ${name}`;
+    c.appendChild(chip);
+  });
+}
+function onBtypeChange(b,v){btypeSet[b]=v;renderBtypeChips();applyBname();}
+function onDtypeChange(d,v){dtypeSet[d]=v;renderDtypeChips();applyBname();}
+function onBnameChange(name,v){bnameSet[name]=v;renderBnameChips();applyBname();}
+function btypeAll(v){Object.keys(btypeSet).forEach(k=>btypeSet[k]=v);renderBtypeChips();applyBname();}
+function dtypeAll(v){Object.keys(dtypeSet).forEach(k=>dtypeSet[k]=v);renderDtypeChips();applyBname();}
+function bnameAll(v){Object.keys(bnameSet).forEach(k=>bnameSet[k]=v);renderBnameChips();applyBname();}
+
+// 구역 내 데이터 기준으로 칩 자동 갱신 (복수 구역 합집합)
+function updateChipsForArea(){
+  const inAny=r=>r.lat&&r.lng&&areaBoundsList.some(b=>b.contains(L.latLng(r.lat,r.lng)));
+  const areaRows=allRows.filter(inAny);
+  const presentBtypes=new Set(areaRows.map(r=>r.btype).filter(Boolean));
+  const presentDtypes=new Set(areaRows.map(r=>r.dtype).filter(Boolean));
+  const presentNames=new Set(areaRows.map(r=>r.name).filter(Boolean));
+  Object.keys(btypeSet).forEach(k=>btypeSet[k]=presentBtypes.has(k));
+  Object.keys(dtypeSet).forEach(k=>dtypeSet[k]=presentDtypes.has(k));
+  Object.keys(bnameSet).forEach(k=>bnameSet[k]=presentNames.has(k));
+  renderBtypeChips();renderDtypeChips();renderBnameChips();
+}
+// 구역 해제 시 칩 전체 선택으로 복원
+function resetChipsAll(){
+  Object.keys(btypeSet).forEach(k=>btypeSet[k]=true);
+  Object.keys(dtypeSet).forEach(k=>dtypeSet[k]=true);
+  Object.keys(bnameSet).forEach(k=>bnameSet[k]=true);
+  renderBtypeChips();renderDtypeChips();renderBnameChips();
+}
+
+/* ══ 필터 적용 + 렌더 ══ */
+function applyBname(){
+  const dongF=document.getElementById('dongSel').value;
+
+  // ── 지도용: dongF 필터만 (칩·구역 필터 일절 없음) → 항상 전체 마커 표시 ──
+  mapRows=allRows.filter(r=>!dongF||r.dong===dongF);
+
+  // ── 데이터탭용: bnameSet + 구역 필터 추가 ──
+  filteredRows=allRows.filter(r=>{
+    if(btypeSet[r.btype]===false)return false;
+    if(dtypeSet[r.dtype]===false)return false;
+    if(bnameSet[r.name]===false)return false;
+    if(dongF&&r.dong!==dongF)return false;
+    return true;
+  });
+  if(areaBoundsList.length>0){
+    const before=filteredRows.length;
+    filteredRows=filteredRows.filter(r=>r.lat&&r.lng&&areaBoundsList.some(b=>b.contains(L.latLng(r.lat,r.lng))));
+    document.getElementById('areaCount').textContent='('+filteredRows.length+'/'+before+'건)';
+    document.getElementById('areaBtnDraw').textContent='📐 구역 추가 ('+areaBoundsList.length+'개)';
+  }
+
+  curPage=1;if(sortCol)doSort();
+  updateAucStats();
+  renderMap();renderData();
+}
+
+function renderMap(){
+  clusterGroup.clearLayers();
+
+  // ── 건물 단위 그룹핑 (단지명 + 행정동) — 동 번호(101동 등) 무시 ──
+  const stripDongNum=n=>(n||'').replace(/\s*\d+동$/, '').trim();
+
+  // 지도는 항상 칩 필터만 적용된 mapRows 사용 (구역 필터 없음)
+  const baseRows=mapRows.length>0?mapRows:filteredRows;
+
+  const groups=new Map();
+  baseRows.forEach(r=>{
+    if(!r.lat||!r.lng)return;
+    const baseName=stripDongNum(r.name);
+    const key=baseName+'|'+(r.dong||'');
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(r);
+  });
+
+  groups.forEach(rows=>{
+    // 좌표: 그룹 평균
+    const lat=rows.reduce((s,r)=>s+r.lat,0)/rows.length;
+    const lng=rows.reduce((s,r)=>s+r.lng,0)/rows.length;
+
+    // 최신 거래 순 정렬
+    rows.sort((a,b)=>{
+      const da=a.dealY+String(a.dealM).padStart(2,'0')+String(a.dealD).padStart(2,'0');
+      const db=b.dealY+String(b.dealM).padStart(2,'0')+String(b.dealD).padStart(2,'0');
+      return db.localeCompare(da);
+    });
+    const rep=rows[0];
+    const s=markerStyle(rep.btype,rep.dtype);
+    const multi=rows.length>1;
+    // 흰 외곽 링 + 컬러 내부 → 지도 심볼과 명확히 구분
+    const outer=multi?30:24, inner=multi?20:16;
+    const icon=L.divIcon({
+      html:`<div style="
+        width:${outer}px;height:${outer}px;border-radius:50%;
+        background:white;
+        box-shadow:0 2px 8px rgba(0,0,0,.55);
+        display:flex;align-items:center;justify-content:center;
+      ">
+        <div style="
+          width:${inner}px;height:${inner}px;border-radius:50%;
+          background:${s.fill};border:2px solid ${s.stroke};
+          display:flex;align-items:center;justify-content:center;
+          font-size:10px;font-weight:700;
+          color:${multi?'white':'transparent'};
+          text-shadow:${multi?'0 1px 2px rgba(0,0,0,.6)':'none'};
+        ">${multi?rows.length:''}</div>
+      </div>`,
+      className:'',iconSize:[outer,outer],iconAnchor:[outer/2,outer/2]
+    });
+
+    // ── 팝업 테이블 ──
+    // 동 번호가 여러 개인지 확인 → 팝업에 동 표시 여부 결정
+    const multiDong=[...new Set(rows.map(r=>r.name).filter(r=>/\d+동$/.test(r)))].length>1;
+    const tRows=rows.map(r=>{
+      const area=r.area>0?(unitMode==='py'?(r.area/3.305).toFixed(1)+'평':r.area.toFixed(1)+'㎡'):'-';
+      const floorTxt=r.floor?r.floor+'층':'-';
+      const price=r.dtype==='매매'?fmtP(r.price):
+        fmtP(r.deposit)+(r.monthly>0?'/'+r.monthly+'만':'');
+      const date=`${r.dealY}.${String(r.dealM).padStart(2,'0')}.${String(r.dealD).padStart(2,'0')}`;
+      const typeColor=r.dtype==='매매'?'#15803d':r.dtype==='전세'?'#d97706':'#dc2626';
+      // 동 번호 추출 (예: "101동")
+      const dongNum=multiDong?(r.name.match(/\d+동$/)?.[0]||''):'';
+      return`<tr>
+        <td style="color:${typeColor};font-weight:600;">${r.dtype}${dongNum?`<span style="color:#94a3b8;font-weight:400;font-size:10px;"> ${dongNum}</span>`:''}</td>
+        <td style="text-align:right;">${area}</td>
+        <td style="text-align:center;">${floorTxt}</td>
+        <td style="text-align:right;font-weight:600;">${price}</td>
+        <td style="color:#94a3b8;">${date}</td>
+      </tr>`;
+    }).join('');
+
+    const dispName=stripDongNum(rep.name)||rep.name;
+    // 지번: 여러 동 합쳐진 경우 각 지번 나열 (중복 제거)
+    const jibuns=[...new Set(rows.map(r=>r.jibun).filter(Boolean))];
+    const jibunTxt=jibuns.length?jibuns.join(', '):'';
+    const popup=`<div class="lf-popup">
+      <div style="font-weight:700;font-size:13px;margin-bottom:1px;">${dispName}</div>
+      <div style="color:#64748b;font-size:11px;">${rep.dong}${jibunTxt?' '+jibunTxt:''}</div>
+      <div style="color:#2563eb;font-size:11px;font-weight:600;margin:4px 0;">총 ${rows.length}건의 거래 내역</div>
+      <table class="popup-tbl">
+        <thead><tr>
+          <th style="text-align:left;">유형</th>
+          <th style="text-align:right;">면적</th>
+          <th style="text-align:center;">층</th>
+          <th style="text-align:right;">가격</th>
+          <th style="text-align:left;">거래일</th>
+        </tr></thead>
+        <tbody>${tRows}</tbody>
+      </table>
+      <div style="display:flex;gap:6px;margin-top:9px;padding-top:8px;border-top:1px solid #e2e8f0;">
+        <a href="https://map.naver.com/p/search/${encodeURIComponent(rep.dong+(jibuns[0]?' '+jibuns[0]:''))}"
+           target="_blank"
+           style="flex:1;display:flex;align-items:center;justify-content:center;gap:5px;padding:5px 0;border-radius:6px;border:1.5px solid #03c75a;background:#f0fdf4;color:#065f46;font-size:11px;font-weight:700;text-decoration:none;cursor:pointer;">
+          <span style="font-size:13px;">🟢</span> 네이버 지도
+        </a>
+        <a href="https://map.kakao.com/link/roadview/${lat.toFixed(7)},${lng.toFixed(7)}"
+           target="_blank"
+           style="flex:1;display:flex;align-items:center;justify-content:center;gap:5px;padding:5px 0;border-radius:6px;border:1.5px solid #f9e000;background:#fefce8;color:#713f12;font-size:11px;font-weight:700;text-decoration:none;cursor:pointer;">
+          <span style="font-size:13px;">🟡</span> 카카오 로드뷰
+        </a>
+      </div>
+    </div>`;
+
+    const m=L.marker([lat,lng],{icon});
+    m.bindPopup(popup,{maxWidth:360,minWidth:260});
+    clusterGroup.addLayer(m);
+  });
+}
+
+function renderData(){
+  const total=allRows.length,filtered=filteredRows.length;
+  document.getElementById('dataInit').style.display='none';
+  document.getElementById('dataEmpty').style.display=filtered===0?'block':'none';
+  document.getElementById('tableSection').style.display=filtered>0?'block':'none';
+  document.getElementById('sumGrid').innerHTML=filtered>0?makeSummary():'';
+  if(filtered===0){document.getElementById('emptyMsg').textContent=total===0?'조회 결과가 없습니다.':'건물명 필터 조건에 맞는 결과가 없습니다.';return;}
+  document.getElementById('totalCnt').textContent=total.toLocaleString();
+  document.getElementById('filtCnt').textContent=filtered.toLocaleString();
+  renderTable();renderPag();
+}
+
+/* ══ 요약 카드 ══ */
+function makeSummary(){
+  const sales=filteredRows.filter(r=>r.dtype==='매매'&&r.price!=null);
+  const jeonses=filteredRows.filter(r=>r.dtype==='전세'&&r.deposit!=null);
+  const monthys=filteredRows.filter(r=>r.dtype==='월세');
+  const avgPm2=sales.length?sales.reduce((s,r)=>s+(r.price/r.area),0)/sales.length:null;
+  const avgDep=jeonses.length?jeonses.reduce((s,r)=>s+r.deposit,0)/jeonses.length:null;
+  const avgMonDep=monthys.length?monthys.reduce((s,r)=>s+(r.deposit||0),0)/monthys.length:null;
+  // 전세/반전세 환산월세 (보증금×연6%÷12 + 실월세) — 1,000만원당 5만원 시장 기준
+  const convRate=0.06/12;
+  const allRent=[
+    ...jeonses.map(r=>r.deposit*convRate/10000),                          // 전세: 보증금 전액 환산
+    ...monthys.map(r=>r.monthly+(r.deposit||0)*convRate/10000)            // 월세: 실월세 + 보증금 이자 (반전세 포함)
+  ];
+  const avgConv=allRent.length?allRent.reduce((a,b)=>a+b,0)/allRent.length:null;
+  const avgDepPm2=jeonses.length&&jeonses.some(r=>r.area>0)?fmtShort(jeonses.reduce((s,r)=>s+r.deposit/r.area,0)/jeonses.length)+'/㎡':'-';
+  return[
+    // 1열: 매매
+    {lbl:'매매 ㎡당 평균',val:avgPm2!=null?fmtShort(avgPm2)+'/㎡':'-',c:'#2563eb'},
+    // 2열: 전세
+    {lbl:'전세 ㎡당 평균',val:avgDepPm2,c:'#ea580c'},
+    // 3열: 월세
+    {lbl:`환산월세 평균 (${allRent.length}건)`,val:avgConv!=null?Math.round(avgConv)+'만원':'-',c:'#be123c'},
+    // 1열 하단
+    {lbl:`매매 평균 (${sales.length}건)`,val:avgPm2!=null?fmtShort(sales.reduce((s,r)=>s+r.price,0)/sales.length):'-',c:'#2563eb'},
+    // 2열 하단
+    {lbl:`전세 평균 (${jeonses.length}건)`,val:avgDep!=null?fmtShort(avgDep):'-',c:'#ea580c'},
+    // 3열 하단
+    {lbl:`보증금 평균 - 월세 (${monthys.length}건)`,val:avgMonDep!=null?fmtShort(avgMonDep):'-',c:'#be123c'},
+  ].map(c=>`<div class="sum-card"><div class="s-lbl">${c.lbl}</div><div class="s-val" style="color:${c.c}">${c.val}</div></div>`).join('');
+}
+
+/* ══ 테이블 ══ */
+const COLS=[
+  {k:'dealDate',l:'거래일',f:r=>`${r.dealY}.${r.dealM}.${r.dealD}`},
+  {k:'btype',l:'건물유형',f:r=>`<span class="tag ${r.btype==='아파트'?'tag-apt':r.btype==='오피스텔'?'tag-offi':r.btype==='단독/다가구'?'tag-sh':r.btype==='상가'?'tag-comm':'tag-villa'}">${r.btype}</span>`},
+  {k:'dtype',l:'거래유형',f:r=>`<span class="tag ${r.dtype==='매매'?'tag-sale':r.dtype==='전세'?'tag-jeonse':'tag-monthly'}">${r.dtype}</span>`},
+  {k:'name',l:'건물명',f:r=>r.name},
+  {k:'dong',l:'법정동',f:r=>r.dong||'-'},
+  {k:'jibun',l:'지번',f:r=>r.jibun||'-'},
+  {k:'area',l:'전용(㎡)',f:r=>r.area?r.area.toFixed(1):'-'},
+  {k:'areaPy',l:'전용(평)',f:r=>r.area?(r.area/3.305).toFixed(1):'-'},
+  {k:'floor',l:'층',f:r=>r.floor||'-'},
+  {k:'buildYear',l:'건축년도',f:r=>r.buildYear||'-'},
+  {k:'price',l:'매매금액',f:r=>r.price!=null?fmtP(r.price):'-'},
+  {k:'deposit',l:'보증금',f:r=>r.deposit!=null?fmtP(r.deposit):'-'},
+  {k:'monthly',l:'월세(만)',f:r=>r.monthly!=null&&r.monthly>0?r.monthly.toLocaleString():'-'},
+  {k:'priceM2',l:'㎡당가격',f:r=>{const p=r.dtype==='매매'?r.price:r.deposit;return(p&&r.area)?fmtShort(p/r.area):'-';}}
+];
+function renderTable(){
+  document.getElementById('tHead').innerHTML='<tr>'+COLS.map(c=>`<th onclick="sortBy('${c.k}')" class="${sortCol===c.k?'sorted':''}">${c.l}<span class="si">${sortCol===c.k?(sortDir===1?'▲':'▼'):'⇅'}</span></th>`).join('')+'</tr>';
+  const start=(curPage-1)*PAGE;
+  document.getElementById('tBody').innerHTML=filteredRows.slice(start,start+PAGE).map(r=>'<tr>'+COLS.map(c=>`<td>${c.f(r)}</td>`).join('')+'</tr>').join('');
+}
+function sortBy(col){if(sortCol===col)sortDir=-sortDir;else{sortCol=col;sortDir=1;}doSort();curPage=1;renderTable();renderPag();}
+function doSort(){filteredRows.sort((a,b)=>{
+  let va,vb;
+  if(sortCol==='dealDate'){va=`${a.dealY}${String(a.dealM).padStart(2,'0')}${String(a.dealD).padStart(2,'0')}`;vb=`${b.dealY}${String(b.dealM).padStart(2,'0')}${String(b.dealD).padStart(2,'0')}`;}
+  else if(sortCol==='priceM2'){const pa=a.dtype==='매매'?a.price:a.deposit,pb=b.dtype==='매매'?b.price:b.deposit;va=(pa&&a.area)?pa/a.area:0;vb=(pb&&b.area)?pb/b.area:0;}
+  else if(sortCol==='areaPy'){va=a.area/3.305;vb=b.area/3.305;}
+  else{va=a[sortCol]??'';vb=b[sortCol]??'';}
+  return va<vb?-sortDir:va>vb?sortDir:0;
+});}
+
+/* ══ 페이지네이션 ══ */
+function renderPag(){
+  const pages=Math.ceil(filteredRows.length/PAGE);if(pages<=1){document.getElementById('pagination').innerHTML='';return;}
+  let h=`<button ${curPage===1?'disabled':''} onclick="gotoPage(${curPage-1})">‹</button>`;
+  let s=Math.max(1,curPage-2),e=Math.min(pages,s+4);if(e-s<4)s=Math.max(1,e-4);
+  if(s>1)h+=`<button onclick="gotoPage(1)">1</button>${s>2?'…':''}`;
+  for(let p=s;p<=e;p++)h+=`<button class="${p===curPage?'active':''}" onclick="gotoPage(${p})">${p}</button>`;
+  if(e<pages)h+=`${e<pages-1?'…':''}<button onclick="gotoPage(${pages})">${pages}</button>`;
+  h+=`<button ${curPage===pages?'disabled':''} onclick="gotoPage(${curPage+1})">›</button>`;
+  document.getElementById('pagination').innerHTML=h;
+}
+function gotoPage(p){curPage=p;renderTable();renderPag();document.getElementById('dataPane').scrollTo({top:0,behavior:'smooth'});}
+
+/* ══ 로딩 ══ */
+function setLoading(on,total){
+  const btn=document.getElementById('searchBtn');
+  btn.disabled=on;btn.textContent=on?'조회 중...':'🔍 조회';
+  document.getElementById('progWrap').style.display=on?'block':'none';
+  if(!on)updateProg(total,total);
+}
+function updateProg(done,total){
+  const pct=total?Math.round(done/total*100):0;
+  document.getElementById('progFill').style.width=pct+'%';
+  document.getElementById('progTxt').textContent=`${done}/${total} 조회 완료`;
+}
+
+/* ══ 경매 분석 ══ */
+function updateAucStats(){
+  const sales   =filteredRows.filter(r=>r.dtype==='매매'&&r.price>0&&r.area>0);
+  const jeonses =filteredRows.filter(r=>r.dtype==='전세'&&r.deposit>0&&r.area>0);
+  const monthys =filteredRows.filter(r=>r.dtype==='월세'&&r.monthly>0&&r.area>0);
+
+  aucStats.salePm2   =sales.length   ?sales.reduce((s,r)=>s+r.price/r.area,0)/sales.length:0;
+  aucStats.jeonsePm2 =jeonses.length ?jeonses.reduce((s,r)=>s+r.deposit/r.area,0)/jeonses.length:0;
+
+  // 환산월세 per ㎡ : 월세액 + 보증금×6%/12 (반전세 포함 정확한 환산)
+  // 전세: 보증금 전액 이자환산, 월세: 실월세 + 보증금 이자 (반전세 보정)
+  // 전월세 전환율 6% = 1,000만원당 5만원/월 (시장 기준)
+  const convRate=0.06/12;
+  const allConv=[
+    ...jeonses.map(r=>r.deposit*convRate/r.area/10000),
+    ...monthys.map(r=>(r.monthly+(r.deposit||0)*convRate/10000)/r.area)
+  ];
+  aucStats.convPm2=allConv.length?allConv.reduce((a,b)=>a+b,0)/allConv.length:0;
+
+  const hasData=filteredRows.length>0;
+  document.getElementById('aucBox').style.display=hasData?'flex':'none';
+  if(hasData)calcAuction();
+}
+
+function calcAuction(){
+  const area   =parseFloat(document.getElementById('aucArea').value)||0;
+  const deposit=parseFloat(document.getElementById('aucDeposit').value)||0;
+
+  const sale   =aucStats.salePm2   *area;          // 만원
+  const jeonse =aucStats.jeonsePm2 *area;          // 만원
+  const conv   =aucStats.convPm2   *area;          // 만원/월 (환산월세)
+  const netMon =conv - deposit*0.06/12;            // 보증금 이자 차감 후 월세 (전환율 6%)
+
+
+  const $=id=>document.getElementById(id);
+  // salePm2, jeonsePm2 는 원/㎡ 단위 → × area = 원 → fmtP(원)
+  $('aucResSale').textContent   =area>0&&sale>0   ?fmtP(sale)          :'-';
+  $('aucResJeonse').textContent =area>0&&jeonse>0 ?fmtP(jeonse)        :'-';
+  // convPm2는 만원/㎡/월 → × area = 만원/월
+  $('aucResConv').textContent   =area>0&&conv>0   ?Math.round(conv)+'만/월' :'-';
+  $('aucResNet').textContent    =area>0&&conv>0   ?(netMon>0?Math.round(netMon)+'만/월':'0만/월'):'-';
+}
+
+/* ══ 포맷 헬퍼 ══ */
+function fmtP(won){
+  if(won==null)return'-';
+  const e=Math.floor(won/1e8),m=Math.round((won%1e8)/1e4);
+  if(e>0&&m>0)return `${e}억 ${m.toLocaleString()}만`;
+  if(e>0)return `${e}억`;
+  return `${m.toLocaleString()}만`;
+}
+function fmtShort(won){
+  if(won>=1e8)return (won/1e8).toFixed(1)+'억';
+  if(won>=1e4)return Math.round(won/1e4)+'만';
+  return Math.round(won).toLocaleString()+'원';
+}
+
+/* ══ 엑셀(CSV) 다운로드 ══ */
+function dlExcel(){
+  const headers=COLS.map(c=>c.l);
+  const rows=filteredRows.map(r=>COLS.map(c=>{
+    if(c.k==='dealDate')return `${r.dealY}-${String(r.dealM).padStart(2,'0')}-${String(r.dealD).padStart(2,'0')}`;
+    if(c.k==='btype')return r.btype;if(c.k==='dtype')return r.dtype;
+    if(c.k==='price')return r.price!=null?r.price/10000:'';
+    if(c.k==='deposit')return r.deposit!=null?r.deposit/10000:'';
+    if(c.k==='priceM2'){const p=r.dtype==='매매'?r.price:r.deposit;return(p&&r.area)?Math.round(p/r.area/10000):'';}
+    if(c.k==='areaPy')return r.area?(r.area/3.305).toFixed(1):'';
+    return r[c.k]??'';
+  }));
+  const bom='﻿';
+  const csv=bom+[headers,...rows].map(row=>row.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));
+  a.download=`실거래가_${new Date().toISOString().slice(0,10)}.csv`;a.click();
+}
+</script>
+</body>
+</html>
