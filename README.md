@@ -35,7 +35,7 @@
 | 차트 | Chart.js 4.4.0 |
 | 엑셀 내보내기 | SheetJS (xlsx) 0.20 |
 | 주소·가격 조회 | 카카오 로컬 API, 브이월드 API, 공공데이터포털 API, 홈택스, 자체 서버(`busan-bid-tool`) |
-| 대상 지역 | 공시가 조회는 부산 기준 |
+| 대상 지역 | 전국 (부산은 자체 서버 우선) |
 
 ---
 
@@ -66,6 +66,7 @@ booland-calculator/
 | 📅 입찰 일정 | `tab-calendar` | 구글 캘린더 공개 주소를 여러 개 등록해 합쳐서 보여줌, 색상 지정 |
 | 📋 수익률 분석 | `tab-calc` | **핵심 기능.** 물건 정보 → 낙찰가·대출 → 세금·비용 → 임대 → 매도 → 핵심 결과 |
 | 📁 저장된 분석 | `tab-saves` | 저장한 분석 목록, 폴더 정리, 끌어서 순서 바꾸기, 일괄 삭제·이동 |
+| 🏷 공매 물건 | `tab-gongmae` | 온비드 부동산 공매 물건을 지도·목록으로 표시. `gongmae.html` 을 iframe으로 불러옴. 날짜별 자료 선택, 재산구분(파산자산=파산공매)·용도·지역·금액·최저가율·유찰·입찰일 필터, 지도 연동, CSV 저장, 「수익률 분석으로」 버튼(`receiveGongmae`) |
 | 💰 실투자 수익 | `tab-invest` | 실제로 낙찰받은 물건의 매도 완료 / 보유 중 기록 관리 |
 | 🏠 실거래가 조회 | `tab-price` | `index260606.html` 을 iframe으로 표시 |
 | 🏛 공시가 및 보증보험 | `tab-gongsiga` | **전국** 공동주택 공시가격·오피스텔·상가 기준시가·개별주택가격·개별공시지가, 허그한도 조회. 부산 주소는 자체 서버 우선, 그 외 지역(또는 서버 장애 시)은 브이월드 API + `data/gijun` 자료로 조회 (`fetchAndRender` → `fetchNationwide`, 기준시가는 `_gsGijunItems`). 동·호 검색(`filterGDRows`), 층·호 검색(`filterGJRows`) 지원. 상가는 허그한도를 표시하지 않음. iframe이 아니라 문서 안에 직접 넣어서, 허그한도를 클릭하면 수익률 분석의 SS입찰가에 자동 반영됨 (`sendHugToCalc`) |
@@ -185,6 +186,15 @@ users/{사용자 uid}/
 CORS 우회 서버(corsproxy.io, allorigins 등)는 `_tryProxy()` 에서 여러 개를 차례로 시도합니다. 무료 서비스라 갑자기 막힐 수 있으니, 조회가 안 되면 여기부터 확인하세요.
 
 ---
+
+### 공매 물건 자동 수집 (매주)
+
+- `.github/workflows/gongmae.yml` 이 **매주 월요일 06:17(한국시간)** 에 `scripts/fetch_gongmae.py` 를 실행해 `data/gongmae/날짜.json` 을 만들고 저장소에 올립니다. 최근 12주치만 보관합니다.
+- 출처: 공공데이터포털 [차세대 온비드 부동산 물건목록 조회서비스](https://www.data.go.kr/data/15157207/openapi.do) (불용품 제외 모든 재산유형, 파산자산 포함)
+- 위경도는 지번 PNU로 카카오 주소검색 → `data/gongmae/geocache.json` 에 저장해 재사용
+- 필요한 설정: 저장소 Settings → Secrets and variables → Actions 에 `ONBID_KEY`(공공데이터포털 인증키) 등록
+- 바로 실행하려면: 저장소 Actions 탭 → 「공매 물건 자동 수집」 → Run workflow
+- `data/gongmae/20261130.json` 은 자동 수집 전 화면 시험용 자료(온비드 공개 자료)이며 12주가 지나면 자동으로 지워집니다.
 
 ### 기준시가 자료 갱신 (1년에 한 번)
 
