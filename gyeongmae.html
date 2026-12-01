@@ -167,6 +167,7 @@
   <span class="sep"></span>
   <span class="chip" data-preset="clean" title="유치권·법정지상권·선순위·대항력·지분 등 특수조건 표시가 없는 물건만">특수조건 없음</span>
   <span class="chip" data-preset="week" title="오늘부터 7일 안에 매각기일이 있는 물건">이번 주 매각</span>
+  <span class="chip" id="favChip" title="⭐ 관심물건으로 저장한 것만 보기">⭐ 관심물건만</span>
   <button class="btn" id="advBtn">🔍 상세 필터 ▾</button>
 </div>
 <div class="bar" id="adv">
@@ -215,11 +216,13 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.min.js"></script>
+<script src="boo-common.js?v=1"></script>
 <script>
 // ─────────────────────────────────────────────────────────────
 //  경매 물건 (대법원 법원경매정보) — data/gyeongmae/{날짜}.json 을 읽어 지도·목록으로 표시
 //  자료는 scripts/gyeongmae/collect_gyeongmae.py 가 내 PC에서 매주 자동 수집해 올림 (README 참고)
 // ─────────────────────────────────────────────────────────────
+const PAGE_KIND = 'gm';   // 관심물건 구분 (gm=경매, pm=공매)
 const VWORLD_KEY = '68E62C9C-9CDD-3A7A-AC25-4574AA4AA17F';
 const PAGE = 200;
 const $ = id => document.getElementById(id);
@@ -287,6 +290,11 @@ function popupHtml(r) {
       <button class="tk" onclick="openTank('${esc(r.id)}')">탱크옥션</button>
       <button class="ob" onclick="openCourt('${esc(r.id)}')">법원경매정보</button>
     </div>
+    <div class="acts" style="margin-top:6px">
+      <button class="ob" data-fav="${esc(r.id)}">${BOO.fav && BOO.fav.has(BOO.favKey(r)) ? '★ 관심·메모' : '☆ 관심'}</button>
+      ${r.lat != null ? `<button class="ob" data-act="rv" data-id="${esc(r.id)}">🛣 로드뷰</button>` : ''}
+      ${BOO.rpType(r) ? `<button class="ob" data-act="rp" data-id="${esc(r.id)}">📈 실거래가</button>` : ''}
+    </div>
   </div>`;
 }
 
@@ -326,6 +334,7 @@ async function loadFile(date) {
   $('notice').innerHTML = '🧪 시험용 자료입니다 (법원경매정보 일부 290건). PC 수집기를 설치해 첫 수집이 끝나면 전국 물건으로 바뀝니다.';
   buildOptions();
   applyFilters(true);
+  window.ALL_READY = true;
 }
 
 function buildOptions() {
@@ -429,6 +438,7 @@ function applyFilters(redrawMap = true) {
     if (noShare && r.sh === 'Y') return false;
     if (noBatch && r.bt === 'Y') return false;
     if (types.size && ![...types].some(t => TYPE_TEST[t](r))) return false;
+    if (!BOO.favFilter(r)) return false;
     if (rateMax != null && !(r.rt != null && r.rt <= rateMax)) return false;
     if (preset.has('clean') && hardSp(r).length) return false;
     if (preset.has('week') && !(r.dt && r.dt >= today && r.dt <= wk)) return false;
@@ -501,6 +511,7 @@ function cardHtml(r) {
   const court = (r.ct || '').replace('지방법원', '지법');
   const md = r.dt ? `${r.dt.slice(5).replace('-', '.')}(${dayOf(r.dt)})` : '-';
   return `<div class="card ${r.id === selId ? 'sel' : ''}" data-id="${esc(r.id)}">
+    ${BOO.favBtn(r)}
     ${thumbHtml(r)}
     <div class="ci">
       <div class="top"><span class="use">${esc(r.u3 || r.u2 || '')}</span>
@@ -510,6 +521,8 @@ function cardHtml(r) {
       <div class="ad" title="${esc(r.nm)}">${esc(r.nm)}</div>
       ${areaHtml(r) ? `<div class="ar">${areaHtml(r)}</div>` : ''}
       ${r.sp ? `<div class="sps">${spHtml(r)}</div>` : ''}
+      ${BOO.favMemo(r)}
+      ${BOO.tools(r)}
     </div>
     <div class="pr">
       ${perPyeong(r) ? `<div class="pp">${perPyeong(r)}</div>` : ''}
@@ -556,12 +569,19 @@ function propTypeOf(r) {
   if (r.u2 === '토지') return '토지';
   return '상가';
 }
-function sendToCalc(id) {
+// 관심물건에 저장할 요약 (물건이 목록에서 빠져도 관심물건 탭에서 볼 수 있게)
+function favSnap(r) {
+  return { key: BOO.favKey(r), kind:'경매', id: r.id, title: r.cs, sub: `${(r.ct || '').replace('지방법원', '지법')} ${r.dp || ''}`.trim(),
+    nm: r.nm, u3: r.u3, ap: r.ap, mn: r.mn, rt: r.rt, date: r.dt ? `${r.dt}${r.tm ? ' ' + r.tm : ''}` : '',
+    lat: r.lat, lon: r.lon, img: r.ph ? new URL(photoUrl(r), location.href).href : null,
+    caseNo: `${r.ct} ${r.cs}`, propType: propTypeOf(r), area: r.ba };
+}
+function sendToCalc(id, extra = {}) {
   const r = ALL.find(x => x.id === id);
   if (!r) return;
   const p = window.parent;
   if (p && p !== window && typeof p.receiveGongmae === 'function') {
-    p.receiveGongmae({ kind:'경매', caseNo: `${r.ct} ${r.cs}`, addr: r.nm, appraised: r.ap, minBid: r.mn, propType: propTypeOf(r), area: r.ba, id: r.cs });
+    p.receiveGongmae({ kind:'경매', caseNo: `${r.ct} ${r.cs}`, addr: r.nm, appraised: r.ap, minBid: r.mn, propType: propTypeOf(r), area: r.ba, id: r.cs, favKey: BOO.favKey(r), ...extra });
   } else {
     toast('부랜드 계산기 안에서 열었을 때만 사용할 수 있습니다');
   }
@@ -656,6 +676,7 @@ $('sortSel').addEventListener('change', e => {
 $('cards').addEventListener('click', e => { const c = e.target.closest('.card'); if (c) selectRow(c.dataset.id); });
 $('mapOnlyBtn').addEventListener('click', () => { mapOnly = !mapOnly; $('mapOnlyBtn').classList.toggle('on', mapOnly); applyFilters(false); });
 $('csvBtn').addEventListener('click', downloadCsv);
+$('favChip').addEventListener('click', () => { favOnly = !favOnly; $('favChip').classList.toggle('on', favOnly); applyFilters(); });
 const setAdv = open => { $('adv').classList.toggle('hide', !open); $('advBtn').classList.toggle('on', open); $('advBtn').textContent = open ? '🔍 상세 필터 ▴' : '🔍 상세 필터 ▾'; setTimeout(() => map.invalidateSize(), 50); };
 setAdv(window.innerWidth >= 1100);
 $('advBtn').addEventListener('click', () => setAdv($('adv').classList.contains('hide')));
@@ -664,6 +685,7 @@ $('resetBtn').addEventListener('click', () => {
   ['q','apMin','apMax','mnMin','mnMax','rtMax','ufMin','bsFrom','bsTo'].forEach(id => $(id).value = '');
   ['sdSel','sggSel'].forEach(id => $(id).value = '');
   $('noShare').checked = $('noBatch').checked = false;
+  favOnly = false; $('favChip').classList.remove('on');
   sel.kd.clear(); sel.u2.clear(); sel.sp.clear(); preset.clear(); types.clear(); rateMax = null;
   $('sortSel').value = 'dt:1'; sortKey = 'dt'; sortDir = 1;
   document.querySelectorAll('[data-preset],[data-type],[data-rate]').forEach(c => c.classList.remove('on'));

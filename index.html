@@ -569,12 +569,13 @@
 </div>
 
 <div class="tabs">
-  <div class="tab active" onclick="showTab('calendar')">📅 입찰 일정</div>
+  <div class="tab active" onclick="showTab('gyeongmae')">⚖ 경매 물건</div>
+  <div class="tab" onclick="showTab('gongmae')">🏷 공매 물건</div>
+  <div class="tab" onclick="showTab('fav')" id="tab-btn-fav">⭐ 관심물건 <span id="favCount" style="background:#f59e0b;color:white;border-radius:10px;padding:1px 7px;font-size:11px;margin-left:3px;display:none">0</span></div>
+  <div class="tab" onclick="showTab('calendar')">📅 입찰 일정</div>
   <div class="tab" onclick="showTab('calc')">📋 수익률 분석</div>
   <div class="tab" onclick="showTab('saves')" id="tab-btn-saves">📁 저장된 분석 <span id="savesCount" style="background:#1a56db;color:white;border-radius:10px;padding:1px 7px;font-size:11px;margin-left:3px;display:none">0</span></div>
   <div class="tab" onclick="showTab('invest')">💰 실투자 수익</div>
-  <div class="tab" onclick="showTab('gongmae')">🏷 공매 물건</div>
-  <div class="tab" onclick="showTab('gyeongmae')">⚖ 경매 물건</div>
   <div class="tab" onclick="showTab('price')">🏠 실거래가 조회</div>
   <div class="tab" onclick="showTab('gongsiga')">🏛 공시가 및 보증보험</div>
   <div class="tab" onclick="showTab('myeongdo')">🔨 명도 협상</div>
@@ -1190,13 +1191,53 @@
   </div>
 </div>
 
+<!-- ═══════════════ TAB: 관심물건 (경매·공매 별표 + 메모, 로그인하면 클라우드 저장) ═══════════════ -->
+<div id="tab-fav" class="page">
+  <style>
+    #tab-fav .fv-head { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px; }
+    #tab-fav .fv-head h2 { margin:0; font-size:18px; }
+    #tab-fav .fv-head .sp { flex:1; }
+    #tab-fav .fv-head select, #tab-fav .fv-head input { padding:6px 9px; border:1.5px solid var(--border); border-radius:6px; font-size:12px; }
+    #tab-fav .fv-note { color:var(--gray); font-size:12px; margin-bottom:10px; }
+    .fv-card { display:grid; grid-template-columns:120px minmax(0,1fr) 170px minmax(220px,300px); gap:14px; background:white; border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:10px; align-items:start; }
+    .fv-card .im { width:120px; height:90px; border-radius:6px; background:#e5e7eb center/cover no-repeat; position:relative; overflow:hidden; }
+    .fv-card .im span { position:absolute; left:4px; top:4px; font-size:10.5px; font-weight:800; padding:1px 6px; border-radius:4px; color:white; }
+    .fv-card .k-경매 { background:#1d4ed8; } .fv-card .k-공매 { background:#047857; }
+    .fv-card .t { font-size:15px; font-weight:800; }
+    .fv-card .s { color:#059669; font-size:11.5px; font-weight:700; }
+    .fv-card .a { color:#374151; font-size:12.5px; margin:2px 0; }
+    .fv-card .g { color:#9ca3af; font-size:11.5px; }
+    .fv-card .gone { color:#b91c1c; font-size:11.5px; font-weight:700; }
+    .fv-card .pr { text-align:right; line-height:1.5; font-variant-numeric:tabular-nums; font-size:12.5px; }
+    .fv-card .pr b { color:#1d4ed8; font-size:14.5px; }
+    .fv-card textarea { width:100%; min-height:70px; resize:vertical; border:1.5px solid var(--border); border-radius:6px; padding:7px 9px; font-size:12px; font-family:inherit; background:var(--blue-light); }
+    .fv-card .acts { display:flex; flex-wrap:wrap; gap:5px; margin-top:6px; }
+    .fv-card .acts button { padding:5px 9px; border-radius:6px; border:1px solid var(--border); background:white; font-size:11.5px; font-weight:700; cursor:pointer; }
+    .fv-card .acts .go { background:var(--blue); color:white; border-color:var(--blue); }
+    .fv-card .acts .del { color:#b91c1c; }
+    .fv-card .saved { font-size:10.5px; color:#9ca3af; height:14px; }
+    .fv-empty { padding:50px; text-align:center; color:var(--gray); background:white; border-radius:10px; border:1px dashed var(--border); }
+    @media (max-width: 1100px) { .fv-card { grid-template-columns:100px minmax(0,1fr) 150px; } .fv-card .im { width:100px; height:76px; } .fv-card .mm { grid-column:1 / 4; } }
+    @media (max-width: 600px) { .fv-card { grid-template-columns:90px minmax(0,1fr); } .fv-card .pr { grid-column:2; text-align:left; } .fv-card .mm { grid-column:1 / 3; } }
+  </style>
+  <div class="fv-head">
+    <h2>⭐ 관심물건</h2>
+    <span class="sp"></span>
+    <input id="favQ" type="text" placeholder="검색 (주소, 사건번호, 메모)">
+    <select id="favKind"><option value="">경매·공매 전체</option><option>경매</option><option>공매</option></select>
+    <select id="favSort"><option value="date">매각·입찰일 빠른 순</option><option value="added">최근 추가 순</option><option value="rt">최저가율 낮은 순</option></select>
+  </div>
+  <div class="fv-note" id="favNote"></div>
+  <div id="favList"></div>
+</div>
+
 <!-- ═══════════════ TAB: 공매 물건 (온비드, 매주 자동 수집) ═══════════════ -->
 <div id="tab-gongmae" class="page" style="padding:0;">
   <div style="width:100%;height:calc(100vh - 120px);min-height:600px;position:relative;">
     <iframe
       id="gongmaeFrame"
       src="about:blank"
-      data-src="gongmae.html?v=11"
+      data-src="gongmae.html?v=12"
       style="width:100%;height:100%;border:none;display:block;"
       title="공매 물건"
     ></iframe>
@@ -1208,12 +1249,12 @@
 </div>
 
 <!-- ═══════════════ TAB: 경매 물건 (법원경매정보, 내 PC에서 매주 자동 수집) ═══════════════ -->
-<div id="tab-gyeongmae" class="page" style="padding:0;">
+<div id="tab-gyeongmae" class="page active" style="padding:0;">
   <div style="width:100%;height:calc(100vh - 120px);min-height:600px;position:relative;">
     <iframe
       id="gyeongmaeFrame"
       src="about:blank"
-      data-src="gyeongmae.html?v=6"
+      data-src="gyeongmae.html?v=7"
       style="width:100%;height:100%;border:none;display:block;"
       title="경매 물건"
     ></iframe>
@@ -2589,7 +2630,7 @@ function showError(msg) {
 </div>
 
 <!-- ═══════════════ TAB 5: 입찰 일정 ═══════════════ -->
-<div id="tab-calendar" class="page active">
+<div id="tab-calendar" class="page">
 
   <!-- ① 관리 바 (항상 보임) -->
   <div style="padding:10px 20px 6px;">
@@ -4747,6 +4788,7 @@ function showTab(name, tabEl) {
   const target = tabEl || (typeof event !== 'undefined' && event.target ? event.target : null);
   if (target) target.classList.add('active');
   if (name === 'saves') renderSavesList();
+  if (name === 'fav') renderFavTab();
   if (name === 'calendar') renderCalendarList();
   if (name === 'invest') renderInvestTab();
   if (name === 'price') {
@@ -4877,6 +4919,7 @@ if (FB_READY) {
       loadFoldersFromCloud();     // 로그인 시 폴더 구조 클라우드에서 불러오기
       loadOrderFromCloud();       // 로그인 시 저장 순서 클라우드에서 불러오기
       loadInvestFoldersFromCloud(); // 로그인 시 실투자 폴더 클라우드에서 불러오기
+      booFav.syncFromCloud();       // 로그인 시 관심물건 클라우드와 합치기
       if (document.getElementById('tab-saves').classList.contains('active')) renderSavesList();
       if (document.getElementById('tab-invest').classList.contains('active')) renderInvestTab();
     }
@@ -4950,6 +4993,173 @@ const STORAGE_KEY = 'booland_saves';
 function getSaves() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]'); } catch { return []; } }
 let selectedSaveIds = new Set();
 
+// ─── 관심물건 (경매·공매 별표 + 메모) ──────────────────────────────────────
+//  · 브라우저(localStorage 'booland_favs')에 항상 저장, 로그인하면 Firestore users/{uid}/settings/favorites 와 동기화
+//  · gyeongmae.html / gongmae.html 은 window.parent.booFav 로 읽고 씀
+const FAV_KEY = 'booland_favs';
+let _calcFavKey = null;
+const booFav = (() => {
+  let favs = {};
+  try { favs = JSON.parse(localStorage.getItem(FAV_KEY) || '{}') || {}; } catch { favs = {}; }
+  const subs = new Set();
+  let cloudTimer = null;
+  const persist = () => {
+    try { localStorage.setItem(FAV_KEY, JSON.stringify(favs)); } catch {}
+    updateFavCount();
+    subs.forEach(fn => { try { fn(); } catch {} });
+    if (typeof currentUser !== 'undefined' && currentUser && FB_READY) {
+      clearTimeout(cloudTimer);
+      cloudTimer = setTimeout(() => {
+        db.collection('users').doc(currentUser.uid).collection('settings').doc('favorites')
+          .set({ items: favs, updatedAt: Date.now() }).catch(e => console.warn('관심물건 저장 실패', e));
+      }, 800);
+    }
+  };
+  return {
+    all: () => Object.values(favs),
+    get: k => favs[k] || null,
+    has: k => !!favs[k],
+    add(item, memo) {
+      const now = Date.now();
+      const old = favs[item.key];
+      favs[item.key] = { ...(old || {}), ...item, memo: memo ?? (old ? old.memo : '') ?? '', addedAt: old ? old.addedAt : now, updatedAt: now };
+      persist();
+    },
+    remove(k) { delete favs[k]; if (_calcFavKey === k) { _calcFavKey = null; _syncFavLinkUI(); } persist(); },
+    setMemo(k, memo) { if (!favs[k]) return; favs[k].memo = memo; favs[k].updatedAt = Date.now(); persist(); },
+    subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
+    // 로그인 시 클라우드와 합치기 (항목별로 더 최근에 고친 쪽 유지, 삭제 표시는 _del)
+    async syncFromCloud() {
+      if (!currentUser || !FB_READY) return;
+      try {
+        const snap = await db.collection('users').doc(currentUser.uid).collection('settings').doc('favorites').get();
+        const cloud = (snap.exists && snap.data().items) || {};
+        for (const [k, v] of Object.entries(cloud)) if (!favs[k] || (v.updatedAt || 0) > (favs[k].updatedAt || 0)) favs[k] = v;
+        persist();
+      } catch (e) { console.warn('관심물건 불러오기 실패', e); }
+    },
+  };
+})();
+function updateFavCount() {
+  const el = document.getElementById('favCount');
+  if (!el) return;
+  const n = booFav.all().length;
+  el.textContent = n; el.style.display = n ? '' : 'none';
+}
+// 수익률 분석 메모 ↔ 관심물건 메모 연결 표시
+function _syncFavLinkUI() {
+  const memo = document.getElementById('memo');
+  if (!memo) return;
+  let tag = document.getElementById('memoFavLink');
+  if (!tag) {
+    tag = document.createElement('div');
+    tag.id = 'memoFavLink';
+    tag.style.cssText = 'font-size:11.5px;font-weight:700;color:#b45309;margin:4px 0 2px;display:none';
+    memo.parentNode.insertBefore(tag, memo);
+    let tm;
+    memo.addEventListener('input', () => {
+      if (!_calcFavKey) return;
+      clearTimeout(tm); tm = setTimeout(() => booFav.setMemo(_calcFavKey, memo.value), 500);
+    });
+  }
+  const f = _calcFavKey && booFav.get(_calcFavKey);
+  tag.style.display = f ? '' : 'none';
+  if (f) tag.innerHTML = `⭐ 관심물건 「${(f.title || '').replace(/[<>&]/g, '')}」 메모와 연결됨 — 여기서 고치면 관심물건 메모도 같이 바뀝니다 <a href="#" onclick="_calcFavKey=null;_syncFavLinkUI();return false" style="color:#9ca3af;font-weight:400">연결 끊기</a>`;
+}
+document.addEventListener('DOMContentLoaded', () => {
+  updateFavCount();
+  // 사건번호를 다른 물건으로 바꾸면 연결 해제
+  const cn = document.getElementById('caseNo');
+  if (cn) cn.addEventListener('change', () => {
+    const f = _calcFavKey && booFav.get(_calcFavKey);
+    if (f && f.caseNo && cn.value.trim() && cn.value.trim() !== f.caseNo) { _calcFavKey = null; _syncFavLinkUI(); }
+  });
+});
+booFav.subscribe(() => { if (document.getElementById('tab-fav')?.classList.contains('active')) renderFavTab(true); });
+
+function _favDday(d) {
+  if (!d) return '';
+  const t = new Date(); t.setHours(0, 0, 0, 0);
+  const n = Math.round((new Date(d.slice(0, 10) + 'T00:00:00') - t) / 864e5);
+  return n < 0 ? '<span style="color:#9ca3af">지남</span>' : n === 0 ? '<b style="color:#dc2626">오늘</b>' : `<b style="color:${n <= 3 ? '#dc2626' : '#475569'}">D-${n}</b>`;
+}
+function renderFavTab(keepFocus) {
+  const box = document.getElementById('favList');
+  if (!box) return;
+  if (keepFocus && box.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;  // 메모 쓰는 중엔 다시 그리지 않음
+  const q = (document.getElementById('favQ').value || '').trim().toLowerCase();
+  const kind = document.getElementById('favKind').value;
+  const sort = document.getElementById('favSort').value;
+  let list = booFav.all().filter(f => (!kind || f.kind === kind) && (!q || `${f.title} ${f.nm} ${f.memo} ${f.sub}`.toLowerCase().includes(q)));
+  list.sort((a, b) => sort === 'added' ? (b.addedAt - a.addedAt) : sort === 'rt' ? ((a.rt ?? 999) - (b.rt ?? 999)) : String(a.date || '9999').localeCompare(String(b.date || '9999')));
+  document.getElementById('favNote').innerHTML = (typeof currentUser !== 'undefined' && currentUser)
+    ? `☁️ 로그인되어 있어 관심물건이 계정에 저장됩니다 (다른 PC·휴대폰에서도 보임) · ${list.length}건`
+    : `💾 이 브라우저에만 저장됩니다. 로그인하면 계정에 저장되어 다른 기기에서도 보입니다 · ${list.length}건`;
+  if (!list.length) {
+    box.innerHTML = `<div class="fv-empty">아직 관심물건이 없습니다.<br><br>「⚖ 경매 물건」·「🏷 공매 물건」 목록에서 ☆ 를 누르면 메모와 함께 여기 모입니다.</div>`;
+    return;
+  }
+  const e = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const w = v => v == null || v === '' ? '-' : Number(v).toLocaleString('ko-KR');
+  box.innerHTML = list.map(f => `
+    <div class="fv-card" data-k="${e(f.key)}">
+      <div class="im" style="${f.img ? `background-image:url('${e(f.img)}')` : ''}"><span class="k-${e(f.kind)}">${e(f.kind)}</span></div>
+      <div>
+        <div class="s">${e(f.u3 || '')} · ${e(f.sub || '')}</div>
+        <div class="t">${e(f.title)}</div>
+        <div class="a">${e(f.nm)}</div>
+        <div class="g">${f.date ? `${e(f.date)} ${_favDday(f.date)}` : ''} · 추가 ${new Date(f.addedAt).toLocaleDateString('ko-KR')}</div>
+        <div class="acts">
+          <button class="go" onclick="favToCalc('${e(f.key)}')">수익률 분석으로</button>
+          <button onclick="favOpen('${e(f.key)}')">목록·지도에서 보기</button>
+          ${f.lat != null ? `<button onclick="window.open('https://map.kakao.com/link/roadview/${f.lat},${f.lon}','_blank','noopener')">로드뷰</button>` : ''}
+          <button class="del" onclick="if(confirm('관심물건에서 뺄까요? (메모도 지워집니다)')) booFav.remove('${e(f.key)}')">삭제</button>
+        </div>
+      </div>
+      <div class="pr">
+        <div style="color:#6b7280">감정 ${w(f.ap)}</div>
+        <div>최저 <b>${w(f.mn)}</b></div>
+        ${f.rt != null ? `<div style="color:${f.rt <= 50 ? '#dc2626' : f.rt <= 70 ? '#d97706' : '#1d4ed8'};font-weight:700">(${f.rt}%)</div>` : ''}
+      </div>
+      <div class="mm">
+        <textarea placeholder="메모 (권리관계, 현장조사, 입찰가 생각 등) — 수익률 분석 메모와 연결됩니다" oninput="favMemoInput(this,'${e(f.key)}')">${e(f.memo || '')}</textarea>
+        <div class="saved" id="fvs-${e(f.key).replace(/[^a-zA-Z0-9]/g, '_')}"></div>
+      </div>
+    </div>`).join('');
+}
+let _favMemoTimer = {};
+function favMemoInput(el, k) {
+  clearTimeout(_favMemoTimer[k]);
+  _favMemoTimer[k] = setTimeout(() => {
+    booFav.setMemo(k, el.value);
+    const s = document.getElementById('fvs-' + k.replace(/[^a-zA-Z0-9]/g, '_'));
+    if (s) s.textContent = '저장됨 ' + new Date().toLocaleTimeString('ko-KR', { hour:'2-digit', minute:'2-digit' });
+    if (_calcFavKey === k) { const m = document.getElementById('memo'); if (m) m.value = el.value; }
+  }, 500);
+}
+function favToCalc(k) {
+  const f = booFav.get(k);
+  if (!f) return;
+  receiveGongmae({ kind: f.kind, id: f.id, caseNo: f.caseNo, addr: f.nm, appraised: f.ap, minBid: f.mn, propType: f.propType, area: f.area, favKey: k });
+}
+function favOpen(k) {
+  const f = booFav.get(k);
+  if (!f) return;
+  const name = f.kind === '경매' ? 'gyeongmae' : 'gongmae';
+  const tabEl = [...document.querySelectorAll('.tab')].find(t => (t.getAttribute('onclick') || '').includes(`showTab('${name}')`));
+  showTab(name, tabEl);
+  const frame = document.getElementById(name + 'Frame');
+  const go = () => { try { frame.contentWindow.focusItem && frame.contentWindow.focusItem(f.id); } catch {} };
+  if (frame.contentWindow && frame.contentWindow.focusItem && frame.contentWindow.ALL_READY) go();
+  else { const t0 = Date.now(); const iv = setInterval(() => { if ((frame.contentWindow && frame.contentWindow.ALL_READY) || Date.now() - t0 > 20000) { clearInterval(iv); go(); } }, 300); }
+}
+document.addEventListener('DOMContentLoaded', () => {
+  ['favQ','favKind','favSort'].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener(id === 'favQ' ? 'input' : 'change', () => renderFavTab()); });
+  // 첫 화면 = 경매 물건 탭 (지도 iframe 불러오기)
+  const first = [...document.querySelectorAll('.tab')].find(t => (t.getAttribute('onclick') || '').includes("showTab('gyeongmae')"));
+  if (first && document.getElementById('tab-gyeongmae').classList.contains('active')) showTab('gyeongmae', first);
+});
+
 // ── 공매·경매 물건 탭 → 수익률 분석으로 보내기 (gongmae.html / gyeongmae.html 에서 호출) ──
 function receiveGongmae(it) {
   const kind = it.kind || '공매';
@@ -4963,6 +5173,14 @@ function receiveGongmae(it) {
   if (ratioEl) ratioEl.value = '';
   setMoney('minBid', it.minBid);
   setMoney('bidPrice', it.minBid);
+  if (it.salePrice) setMoney('salePrice', it.salePrice);
+  if (it.jeonse) setMoney('jeonse', it.jeonse);
+  // 관심물건이면 메모를 불러오고, 수익률 분석 메모를 고치면 관심물건 메모도 같이 바뀜
+  const favKey = it.favKey && booFav.get(it.favKey) ? it.favKey : null;
+  _calcFavKey = favKey;
+  const memoEl = document.getElementById('memo');
+  if (memoEl) memoEl.value = favKey ? (booFav.get(favKey).memo || '') : '';
+  _syncFavLinkUI();
   const typeEl = document.getElementById('propType');
   if (typeEl && it.propType) typeEl.value = it.propType;
   const smallEl = document.getElementById('smallArea');
@@ -4971,7 +5189,7 @@ function receiveGongmae(it) {
   showTab('calc', calcTab);
   if (typeof syncBidRatio === 'function') syncBidRatio();
   if (typeof calc === 'function') calc();
-  if (typeof showToast === 'function') showToast(`✅ ${kind} 물건을 수익률 분석에 넣었습니다`);
+  if (typeof showToast === 'function') showToast(`✅ ${kind} 물건을 수익률 분석에 넣었습니다${favKey ? ' (관심물건 메모 연결)' : ''}`);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
