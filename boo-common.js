@@ -124,9 +124,10 @@ async function _rpFetch(ep, lawd, ym, key) {
       const qs = new URLSearchParams({ serviceKey:key, LAWD_CD:lawd, DEAL_YMD:ym, pageNo:page, numOfRows:1000, _type:'json' });
       const res = await fetch(`${ep}?${qs}`);
       const txt = await res.text();
-      let d; try { d = JSON.parse(txt); } catch { throw new Error(/SERVICE_KEY|인증|등록/.test(txt) ? 'KEY' : 'API'); }
+      const fail = () => { const e = new Error(/SERVICE_KEY|인증|등록/.test(txt) ? 'KEY' : 'API'); e.detail = (txt.match(/(errMsg|returnAuthMsg|resultMsg)\"?\s*[:>]\s*\"?([^\"<,}]+)/g) || []).join(' / ') || txt.slice(0, 120); e.status = res.status; return e; };
+      let d; try { d = JSON.parse(txt); } catch { throw fail(); }
       const body = d?.response?.body;
-      if (!body) throw new Error(/SERVICE_KEY|인증|등록/.test(txt) ? 'KEY' : 'API');
+      if (!body) throw fail();
       total = +body.totalCount || 0;
       let items = body.items; items = Array.isArray(items) ? items : (items?.item ?? []);
       if (!Array.isArray(items)) items = items ? [items] : [];
@@ -168,7 +169,8 @@ BOO.openRealPrice = async (r, months = 12) => {
   document.body.appendChild(p);
   p.querySelector('.x').onclick = () => p.remove();
   const bd = p.querySelector('.bd'), ft = p.querySelector('.ft');
-  let key = ''; try { key = localStorage.getItem('re_api_key') || ''; } catch {}
+  let key = ''; try { key = (localStorage.getItem('re_api_key') || '').trim(); } catch {}
+  if (/%[0-9A-Fa-f]{2}/.test(key)) { try { key = decodeURIComponent(key); } catch {} }   // Encoding 키를 넣었어도 그대로 쓸 수 있게
   if (!key) {
     bd.innerHTML = `<div class="msg">실거래가를 보려면 공공데이터포털 인증키가 필요합니다.<br>「🏠 실거래가 조회」 탭에 저장한 키를 같이 씁니다.<br><br>
       <input id="rpKey" type="text" placeholder="공공데이터포털 일반 인증키 (Decoding)" style="width:100%;padding:8px;border:1.5px solid #d0d7e4;border-radius:6px"><br><br>
@@ -195,9 +197,15 @@ BOO.openRealPrice = async (r, months = 12) => {
     const res = await Promise.all(yms.flatMap(ym => [run(RP_EP[type][0], ym).then(x => sale.push(...x)), run(RP_EP[type][1], ym).then(x => rent.push(...x))]));
     void res;
   } catch (e) {
+    const det = `<div style="margin-top:10px;font-size:11px;color:#9ca3af">서버 응답: ${BOO.esc(e.detail || e.message)}${e.status ? ` (HTTP ${e.status})` : ''}</div>`;
     bd.innerHTML = e.message === 'KEY'
-      ? '<div class="msg">인증키가 이 실거래가 API에 등록되지 않았습니다.<br>공공데이터포털에서 「국토교통부_' + BOO.esc(RP_EP[type][2]) + ' 매매/전월세 실거래가 자료」 활용신청을 해 주세요.<br><br><button onclick="localStorage.removeItem(\'re_api_key\');this.closest(\'.rp\').remove()" style="padding:6px 12px">인증키 다시 넣기</button></div>'
-      : '<div class="msg">실거래가를 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.</div>';
+      ? `<div class="msg"><b>공공데이터포털이 이 인증키를 아직 인정하지 않습니다.</b><br><br>
+          · 오늘 활용신청을 했다면 서버에 반영되기까지 <b>최대 1~2시간</b> 걸립니다. 잠시 뒤 다시 눌러 주세요.<br>
+          · 「국토교통부_${BOO.esc(RP_EP[type][2])} 매매/전월세 실거래가 자료」가 승인됐는지 확인해 주세요.<br>
+          · 키는 <b>일반 인증키</b>여야 합니다 (Encoding·Decoding 어느 쪽이든 됨).<br><br>
+          <button class="rk" style="padding:6px 12px;border-radius:6px;border:1px solid #d0d7e4;background:white;cursor:pointer">인증키 다시 넣기</button>${det}</div>`
+      : `<div class="msg">실거래가를 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.${det}</div>`;
+    bd.querySelector('.rk')?.addEventListener('click', () => { try { localStorage.removeItem('re_api_key'); } catch {} BOO.openRealPrice(r, months); });
     return;
   }
   const norm = o => ({
