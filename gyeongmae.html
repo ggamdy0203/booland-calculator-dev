@@ -67,6 +67,7 @@
   .card.sel { background:var(--blue-light); box-shadow:inset 3px 0 0 var(--blue); }
   .th { position:relative; width:132px; height:96px; border-radius:6px; overflow:hidden; background:#dfe5ec; }
   .th img { position:absolute; width:256px; height:256px; max-width:none; }
+  .th img.ph { position:absolute; left:0; top:0; width:100%; height:100%; object-fit:cover; }
   .th .dot { position:absolute; left:50%; top:50%; width:12px; height:12px; margin:-6px 0 0 -6px; border-radius:50%; background:#ef4444; border:2px solid white; box-shadow:0 0 0 2px rgba(239,68,68,.35); }
   .th .nog { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#94a3b8; font-size:11px; }
   .th .ut { position:absolute; left:4px; bottom:4px; background:rgba(17,24,39,.72); color:white; font-size:10.5px; font-weight:700; padding:1px 6px; border-radius:4px; }
@@ -207,6 +208,7 @@
     </div>
     <div id="cards"></div>
     <div id="more" class="more"></div>
+    <div style="padding:10px 14px 18px;color:#9ca3af;font-size:11.5px;line-height:1.6">경매 자료·사진 출처: 대한민국 법원 <a href="https://www.courtauction.go.kr" target="_blank" rel="noopener" style="color:#6b7280">법원경매정보</a> (공공저작물 자유이용). 매주 자동 수집한 자료라 그 사이 변경·취하될 수 있으니 입찰 전 반드시 원문을 확인하세요.</div>
   </div>
 </div>
 <div class="toast" id="toast"></div>
@@ -265,6 +267,7 @@ function popupHtml(r) {
   const rate = r.rt != null ? ` (${r.rt}%)` : '';
   const area = [r.ba ? `건물 ${r.ba}㎡` : '', r.la ? `토지 ${r.la}㎡` : ''].filter(Boolean).join(' · ');
   return `<div class="pop">
+    ${r.ph ? `<img src="${photoUrl(r)}" alt="" loading="lazy" onerror="this.remove()">` : ''}
     <b class="t">${esc(r.nm)}</b>
     <div class="row"><span>사건번호</span><span><b>${esc(r.cs)}</b></span></div>
     <div class="row"><span>법원</span><span>${esc(r.ct)} ${esc(r.dp || '')}</span></div>
@@ -458,11 +461,13 @@ function rtClass(rt) { return rt == null ? '' : rt <= 50 ? 'low' : rt <= 70 ? 'm
 const PY = 3.3058;
 const pyeong = v => (v / PY).toFixed(v / PY >= 100 ? 0 : 1);
 const man = v => Math.round(v / 1e4).toLocaleString('ko-KR');
+// 대표사진 (법원 「전경도」, PC 수집기가 사건마다 1장씩 올림) — 없으면 위치 항공사진
+const photoUrl = r => `data/gyeongmae/photos/${r.id.split('-').slice(0,2).join('-')}.jpg`;
 // 위치 썸네일: VWorld 항공사진 타일 2×2 장으로 물건 위치를 가운데에 (사진이 없는 법원 자료 대신)
 const TZ = 18, TW = 132, TH = 96;
 function thumbHtml(r) {
   const label = `<span class="ut">${esc(r.u3 || r.u2 || '')}</span>`;
-  if (r.lat == null) return `<div class="th"><div class="nog">위치 정보 없음</div>${label}</div>`;
+  if (r.lat == null) return `<div class="th"><div class="nog">위치 정보 없음</div>${r.ph ? `<img class="ph" loading="lazy" alt="" src="${photoUrl(r)}" onerror="this.remove()">` : ''}${label}</div>`;
   const n = 2 ** TZ, fx = (r.lon + 180) / 360 * n;
   const lr = r.lat * Math.PI / 180, fy = (1 - Math.log(Math.tan(lr) + 1 / Math.cos(lr)) / Math.PI) / 2 * n;
   const tx = Math.floor(fx), ty = Math.floor(fy);
@@ -471,7 +476,8 @@ function thumbHtml(r) {
   let im = '';
   for (let dx = 0; dx < 2; dx++) for (let dy = 0; dy < 2; dy++)
     im += `<img loading="lazy" alt="" src="https://api.vworld.kr/req/wmts/1.0.0/${VWORLD_KEY}/Satellite/${TZ}/${y0 + dy}/${x0 + dx}.jpeg" style="left:${(TW / 2 - px + dx * 256).toFixed(0)}px;top:${(TH / 2 - py + dy * 256).toFixed(0)}px" onerror="this.style.visibility='hidden'">`;
-  return `<div class="th">${im}<span class="dot"></span>${label}</div>`;
+  const ph = r.ph ? `<img class="ph" loading="lazy" alt="" src="${photoUrl(r)}" onerror="this.remove()">` : '';
+  return `<div class="th">${im}<span class="dot"></span>${ph}${label}</div>`;
 }
 function areaHtml(r) {
   const a = [];

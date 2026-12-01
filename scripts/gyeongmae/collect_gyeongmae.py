@@ -4,9 +4,13 @@
 - 출처: 대법원 「법원경매정보」 물건상세검색 (https://www.courtauction.go.kr) — 무료 공개 정보
 - 법원경매정보는 해외 서버(GitHub Actions)에서 접속이 막혀 있어서, 한국에 있는 내 PC에서 실행합니다.
   (설치.bat 이 매주 월요일 아침 자동 실행되도록 윈도우 작업 스케줄러에 등록해 줍니다)
-- 필요한 것: 파이썬 3.9 이상 (추가 설치 없음)
-- 실행:  python collect_gyeongmae.py            → 수집 + GitHub 올리기
+- 필요한 것: 파이썬 3.9 이상, 사진 줄이기용 Pillow (없으면 처음 실행할 때 자동 설치)
+- 실행:  python collect_gyeongmae.py            → 목록 수집 + 대표사진 + GitHub 올리기
+         python collect_gyeongmae.py --photos   → 목록은 그대로 두고 대표사진만 더 받기
          python collect_gyeongmae.py --local    → 수집만 (이 폴더의 결과 폴더에 저장)
+- 대표사진: 사건마다 법원 사진 중 「전경도」 1장(없으면 관련사진 첫 장)을 작게 줄여 data/gyeongmae/photos/ 에 올림.
+  법원 서버는 사진을 따로 주지 않고 상세정보(사진 전부 포함, 수 MB)로만 주므로, 한 번 받은 사건은 다시 받지 않고
+  한 번 실행에 최대 PHOTO_BUDGET 분까지만 받습니다 (나머지는 다음 실행 때 이어서).
 - 설정: 같은 폴더의 설정.json  { "github_token": "...", "repo": "ggamdy0203/booland-calculator-dev" }
 - 수집 항목에는 사람 이름 같은 개인정보가 없습니다 (주소·감정가·최저가·기일·법원 등 물건 정보만).
 """
@@ -25,6 +29,12 @@ PAGE_SIZE = 50            # 법원경매정보가 한 번에 주는 최대 줄 �
 DELAY = 0.7               # 요청 사이 쉬는 시간(초) — 사이트에 부담 주지 않도록
 KEEP_FILES = 8            # 저장소에 최근 8주치만 보관
 KAKAO_KEY = '665c3a3b10292afb05411a6cd25599da'
+PHOTO_DIR = os.path.join(HERE, 'photos')          # 받은 대표사진 (작게 줄인 것)
+NOPHOTO_PATH = os.path.join(HERE, 'nophoto.json')  # 사진이 없던 사건 (2주 뒤 다시 확인)
+PHOTO_BUDGET = int(os.environ.get('PHOTO_BUDGET_MIN', '150'))   # 한 번 실행에 사진 받는 최대 시간(분)
+PHOTO_DELAY = 1.0
+PHOTO_W = 240                                      # 저장할 사진 가로 크기(px)
+DETAIL_URL = BASE + '/pgj/pgj15B/selectAuctnCsSrchRslt.on'
 KST = timezone(timedelta(hours=9))
 UA = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36')
@@ -135,6 +145,134 @@ class Court:
                     raise RuntimeError(f'{page}쪽 검색 실패: {e}') from None
                 log(f'  {page}쪽 다시 시도 ({e})')
                 time.sleep(5 * (i + 1))
+
+
+def court_detail(court, cs, bo, ms):
+    """물건 상세정보 (사진 포함) — 사진 목록만 돌려줌"""
+    body = {'dma_srchGdsDtlSrch': {'csNo': cs, 'cortOfcCd': bo, 'dspslGdsSeq': str(ms), 'pgmId': 'PGJ151F01'}}
+    req = urllib.request.Request(DETAIL_URL, data=json.dumps(body).encode('utf-8'), method='POST', headers={
+        'User-Agent': UA, 'Content-Type': 'application/json;charset=UTF-8', 'Accept': 'application/json',
+        'Accept-Language': 'ko-KR,ko;q=0.9', 'Origin': BASE, 'Referer': court.referer,
+        'X-Requested-With': 'XMLHttpRequest',
+        'submissionid': 'mf_wfm_mainFrame_sbm_selectAuctnCsSrchRslt', 'SC-Userid': 'SYSTEM'})
+    with court.op.open(req, timeout=120) as r:
+        j = json.loads(r.read().decode('utf-8'))
+    d = j.get('data') or {}
+    if d.get('ipcheck') is False or '차단' in (j.get('message') or ''):
+        raise Blocked(f"법원경매정보가 요청을 막았습니다: {j.get('message')}")
+    return (d.get('dma_result') or {}).get('csPicLst') or []
+
+
+def ensure_pillow():
+    try:
+        from PIL import Image  # noqa: F401
+        return True
+    except ImportError:
+        pass
+    log('사진 줄이기 프로그램(Pillow)을 설치합니다... (처음 한 번)')
+    import subprocess, importlib
+    try:
+        subprocess.run([sys.executable, '-m', 'pip', 'install', '--user', '--quiet', 'pillow'], check=True, timeout=600)
+        importlib.invalidate_caches()
+        import site
+        sp = site.getusersitepackages()
+        if sp not in sys.path:
+            sys.path.append(sp)
+        from PIL import Image  # noqa: F401,F811
+        return True
+    except Exception as e:  # noqa: BLE001
+        log(f'  Pillow 설치 실패({e}) — 이번엔 사진을 건너뜁니다')
+        return False
+
+
+def shrink(b64):
+    from io import BytesIO
+    from PIL import Image
+    im = Image.open(BytesIO(base64.b64decode(b64)))
+    im = im.convert('RGB')
+    if im.width > PHOTO_W:
+        im = im.resize((PHOTO_W, max(1, round(im.height * PHOTO_W / im.width))), Image.LANCZOS)
+    out = BytesIO()
+    im.save(out, 'JPEG', quality=68, optimize=True, progressive=True)
+    return out.getvalue()
+
+
+def case_key(it):
+    return '-'.join(it['id'].split('-')[:2])          # 법원코드-사건번호 (사진은 사건 단위)
+
+
+def collect_photos(items):
+    """대표사진이 아직 없는 사건만 받기 (부산 → 매각기일 빠른 순)"""
+    if not ensure_pillow():
+        return
+    os.makedirs(PHOTO_DIR, exist_ok=True)
+    have = {f[:-4] for f in os.listdir(PHOTO_DIR) if f.endswith('.jpg')}
+    try:
+        nophoto = json.load(open(NOPHOTO_PATH, encoding='utf-8'))
+    except (OSError, ValueError):
+        nophoto = {}
+    recheck = (datetime.now(KST) - timedelta(days=14)).strftime('%Y%m%d')
+    cases = {}
+    for it in sorted(items, key=lambda r: (r['sd'] != '부산광역시', r['dt'] or '9999')):
+        k = case_key(it)
+        if k in have or k in cases or nophoto.get(k, '0') >= recheck:
+            continue
+        bo, _, ms = it['id'].split('-')
+        cases[k] = (re.sub(r'\(\d+\)$', '', it['cs']), bo, ms)
+    log(f'대표사진: 이미 있음 {len(have)}건, 새로 받을 사건 {len(cases)}건 (이번엔 최대 {PHOTO_BUDGET}분)')
+    if not cases:
+        return
+    court = Court()
+    court.open_site()
+    t0, got, none, errs = time.time(), 0, 0, 0
+    for n, (k, (cs, bo, ms)) in enumerate(cases.items(), 1):
+        if time.time() - t0 > PHOTO_BUDGET * 60:
+            log(f'  시간 한도 → 남은 {len(cases) - n + 1}건은 다음 실행 때')
+            break
+        try:
+            pics = court_detail(court, cs, bo, ms)
+            errs = 0
+        except Blocked as e:
+            log(f'  {e} → 사진 받기 중단')
+            break
+        except Exception as e:  # noqa: BLE001
+            errs += 1
+            if errs >= 5:
+                log(f'  오류가 계속되어 사진 받기 중단 ({e})')
+                break
+            time.sleep(10)
+            continue
+        pick = None
+        for code in ('000241', '000245'):           # 전경도 → 관련사진
+            c = [p for p in pics if p.get('cortAuctnPicDvsCd') == code and p.get('picFile')]
+            if c:
+                pick = sorted(c, key=lambda p: num(p.get('cortAuctnPicSeq')) or 0)[0]
+                break
+        if pick:
+            try:
+                with open(os.path.join(PHOTO_DIR, k + '.jpg'), 'wb') as f:
+                    f.write(shrink(pick['picFile']))
+                got += 1
+            except Exception:  # noqa: BLE001
+                none += 1
+        else:
+            nophoto[k] = datetime.now(KST).strftime('%Y%m%d')
+            none += 1
+        if n % 100 == 0:
+            log(f'  사진 {n}/{len(cases)}건 확인 (받음 {got}, 사진 없음 {none})')
+            json.dump(nophoto, open(NOPHOTO_PATH, 'w', encoding='utf-8'))
+        time.sleep(PHOTO_DELAY)
+    json.dump(nophoto, open(NOPHOTO_PATH, 'w', encoding='utf-8'))
+    log(f'대표사진 {got}건 새로 받음 (사진 없음 {none}건)')
+
+
+def mark_photos(items):
+    have = {f[:-4] for f in os.listdir(PHOTO_DIR) if f.endswith('.jpg')} if os.path.isdir(PHOTO_DIR) else set()
+    for it in items:
+        it.pop('ph', None)
+        if case_key(it) in have:
+            it['ph'] = 1
+    return have
 
 
 def fetch_all():
@@ -353,16 +491,33 @@ class GitHub:
                 return None
             raise RuntimeError(f'GitHub {e.code}: {msg}') from None
 
+    def list_dir(self, path):
+        """저장소 폴더의 파일 이름 목록 (파일이 많아도 됨)"""
+        ref = self.call('GET', '/git/ref/heads/main')
+        sha = self.call('GET', f"/git/commits/{ref['object']['sha']}")['tree']['sha']
+        for part in path.strip('/').split('/'):
+            t = self.call('GET', f'/git/trees/{sha}')
+            sha = next((e['sha'] for e in t['tree'] if e['path'] == part and e['type'] == 'tree'), None)
+            if not sha:
+                return set()
+        return {e['path'] for e in self.call('GET', f'/git/trees/{sha}')['tree'] if e['type'] == 'blob'}
+
     def commit(self, files, delete, message):
+        from concurrent.futures import ThreadPoolExecutor
+        def mk(item):
+            path, content = item
+            blob = self.call('POST', '/git/blobs', {
+                'content': base64.b64encode(content).decode('ascii'), 'encoding': 'base64'})
+            return {'path': path, 'mode': '100644', 'type': 'blob', 'sha': blob['sha']}
+        if len(files) > 20:
+            log(f'  파일 {len(files)}개 올리는 중...')
+        with ThreadPoolExecutor(6) as ex:
+            blobs = list(ex.map(mk, files.items()))
         for attempt in range(3):
             ref = self.call('GET', '/git/ref/heads/main')
             head = ref['object']['sha']
             base_tree = self.call('GET', f'/git/commits/{head}')['tree']['sha']
-            tree = []
-            for path, content in files.items():
-                blob = self.call('POST', '/git/blobs', {
-                    'content': base64.b64encode(content).decode('ascii'), 'encoding': 'base64'})
-                tree.append({'path': path, 'mode': '100644', 'type': 'blob', 'sha': blob['sha']})
+            tree = list(blobs)
             for path in delete:
                 tree.append({'path': path, 'mode': '100644', 'type': 'blob', 'sha': None})
             t = self.call('POST', '/git/trees', {'base_tree': base_tree, 'tree': tree})
@@ -377,8 +532,13 @@ class GitHub:
                 time.sleep(3)
 
 
-def upload(conf, today, payload):
+def upload(conf, today, payload, have=()):
     gh = GitHub(conf['github_token'].strip(), conf.get('repo') or 'ggamdy0203/booland-calculator-dev')
+    # 대표사진: PC에 있는데 저장소에 없는 것은 올리고, 끝난 사건 사진은 지움
+    remote = {f[:-4] for f in gh.list_dir('data/gyeongmae/photos') if f.endswith('.jpg')}
+    active = {case_key(it) for it in payload['items']}
+    up = sorted((set(have) & active) - remote)
+    gone = sorted(remote - active)
     listing = gh.call('GET', '/contents/data/gyeongmae') or []
     dates = sorted({x['name'][:8] for x in listing if re.match(r'^\d{8}\.json$', x['name'])} | {today}, reverse=True)
     keep, drop = dates[:KEEP_FILES], dates[KEEP_FILES:]
@@ -396,9 +556,12 @@ def upload(conf, today, payload):
         f'data/gyeongmae/{today}.json': json.dumps(payload, ensure_ascii=False, separators=(',', ':')).encode('utf-8'),
         'data/gyeongmae/index.json': json.dumps(index, ensure_ascii=False, indent=1).encode('utf-8'),
     }
-    sha = gh.commit(files, [f'data/gyeongmae/{d}.json' for d in drop],
-                    f'경매 물건 자동 수집 {today[:4]}-{today[4:6]}-{today[6:]} ({payload["count"]}건)')
-    log(f'GitHub 올리기 완료 ({sha[:7]}) — 사이트 반영까지 1~2분')
+    for k in up:
+        with open(os.path.join(PHOTO_DIR, k + '.jpg'), 'rb') as f:
+            files[f'data/gyeongmae/photos/{k}.jpg'] = f.read()
+    sha = gh.commit(files, [f'data/gyeongmae/{d}.json' for d in drop] + [f'data/gyeongmae/photos/{k}.jpg' for k in gone],
+                    f'경매 물건 자동 수집 {today[:4]}-{today[4:6]}-{today[6:]} ({payload["count"]}건, 사진 +{len(up)} -{len(gone)})')
+    log(f'GitHub 올리기 완료 ({sha[:7]}, 사진 +{len(up)} / 끝난 사건 사진 -{len(gone)}) — 사이트 반영까지 1~2분')
 
 
 def load_conf():
@@ -465,19 +628,33 @@ def main():
         log('설정.json 에 github_token 이 없습니다 → 설치.bat 을 먼저 실행해 주세요. (이번엔 수집만 합니다)')
         local_only = True
     t0 = time.time()
-    raw = fetch_all()
-    items = build(raw)
-    today = datetime.now(KST).strftime('%Y%m%d')
-    payload = {'date': today, 'source': 'court', 'fetched_at': datetime.now(KST).isoformat(timespec='seconds'),
-               'count': len(items), 'items': items}
     os.makedirs(OUT_DIR, exist_ok=True)
+    if '--photos' in sys.argv:          # 목록은 마지막 수집 결과 그대로, 사진만 더 받기
+        last = sorted(f for f in os.listdir(OUT_DIR) if re.match(r'^\d{8}\.json$', f))
+        if not last:
+            raise RuntimeError('먼저 지금수집.bat 으로 목록을 한 번 수집해 주세요.')
+        payload = json.load(open(os.path.join(OUT_DIR, last[-1]), encoding='utf-8'))
+        items, today = payload['items'], payload['date']
+    else:
+        raw = fetch_all()
+        items = build(raw)
+        today = datetime.now(KST).strftime('%Y%m%d')
+        payload = {'date': today, 'source': 'court', 'fetched_at': datetime.now(KST).isoformat(timespec='seconds'),
+                   'count': len(items), 'items': items}
+    if '--no-photos' not in sys.argv:
+        try:
+            collect_photos(items)
+        except Exception as e:  # noqa: BLE001
+            log(f'대표사진 받기 중 오류({e}) — 목록은 그대로 올립니다')
+    have = mark_photos(items)
+    log(f'대표사진 있는 물건 {sum(1 for r in items if r.get("ph"))}건')
     out_path = os.path.join(OUT_DIR, f'{today}.json')
     with open(out_path, 'w', encoding='utf-8') as f:
         json.dump(payload, f, ensure_ascii=False, separators=(',', ':'))
     nogeo = sum(1 for r in items if r['lat'] is None)
     log(f'물건 {len(items)}건 정리 (위치 없음 {nogeo}건) → {out_path}')
     if not local_only:
-        upload(conf, today, payload)
+        upload(conf, today, payload, have)
     log(f'끝 ({int(time.time() - t0)}초)')
 
 
