@@ -4802,6 +4802,7 @@ function showTab(name, tabEl) {
     }
   }
   if (name === 'gongmae' || name === 'gyeongmae') {
+    fitMapFrames();
     const frame = document.getElementById(name + 'Frame');
     if (frame && frame.src === 'about:blank') {
       const loading = document.getElementById(name + 'Loading');
@@ -5040,6 +5041,18 @@ const booFav = (() => {
     },
   };
 })();
+// 경매·공매 iframe 을 화면 아래 끝에 딱 맞춤 (실거래가 창·지도 아래가 잘리지 않도록)
+function fitMapFrames() {
+  ['gongmaeFrame','gyeongmaeFrame'].forEach(id => {
+    const f = document.getElementById(id);
+    const box = f && f.parentElement;
+    if (!box || !box.offsetParent) return;
+    const top = box.getBoundingClientRect().top + window.scrollY;
+    box.style.height = Math.max(560, window.innerHeight - top - 2) + 'px';
+  });
+}
+window.addEventListener('resize', fitMapFrames);
+window.addEventListener('load', fitMapFrames);
 window.booFav = booFav;   // gyeongmae.html / gongmae.html 에서 window.parent.booFav 로 사용
 function updateFavCount() {
   const el = document.getElementById('favCount');
