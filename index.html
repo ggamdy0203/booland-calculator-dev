@@ -574,6 +574,7 @@
   <div class="tab" onclick="showTab('saves')" id="tab-btn-saves">📁 저장된 분석 <span id="savesCount" style="background:#1a56db;color:white;border-radius:10px;padding:1px 7px;font-size:11px;margin-left:3px;display:none">0</span></div>
   <div class="tab" onclick="showTab('invest')">💰 실투자 수익</div>
   <div class="tab" onclick="showTab('gongmae')">🏷 공매 물건</div>
+  <div class="tab" onclick="showTab('gyeongmae')">⚖ 경매 물건</div>
   <div class="tab" onclick="showTab('price')">🏠 실거래가 조회</div>
   <div class="tab" onclick="showTab('gongsiga')">🏛 공시가 및 보증보험</div>
   <div class="tab" onclick="showTab('myeongdo')">🔨 명도 협상</div>
@@ -1202,6 +1203,23 @@
     <div id="gongmaeLoading" style="display:none;position:absolute;inset:0;background:white;align-items:center;justify-content:center;flex-direction:column;gap:12px;">
       <div style="font-size:40px">🏷</div>
       <div style="font-size:15px;font-weight:700;color:var(--blue)">공매 물건 불러오는 중...</div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════ TAB: 경매 물건 (법원경매정보, 내 PC에서 매주 자동 수집) ═══════════════ -->
+<div id="tab-gyeongmae" class="page" style="padding:0;">
+  <div style="width:100%;height:calc(100vh - 120px);min-height:600px;position:relative;">
+    <iframe
+      id="gyeongmaeFrame"
+      src="about:blank"
+      data-src="gyeongmae.html?v=1"
+      style="width:100%;height:100%;border:none;display:block;"
+      title="경매 물건"
+    ></iframe>
+    <div id="gyeongmaeLoading" style="display:none;position:absolute;inset:0;background:white;align-items:center;justify-content:center;flex-direction:column;gap:12px;">
+      <div style="font-size:40px">⚖</div>
+      <div style="font-size:15px;font-weight:700;color:var(--blue)">경매 물건 불러오는 중...</div>
     </div>
   </div>
 </div>
@@ -4741,10 +4759,10 @@ function showTab(name, tabEl) {
       frame.onerror = () => { if (loading) loading.style.display = 'none'; };
     }
   }
-  if (name === 'gongmae') {
-    const frame = document.getElementById('gongmaeFrame');
+  if (name === 'gongmae' || name === 'gyeongmae') {
+    const frame = document.getElementById(name + 'Frame');
     if (frame && frame.src === 'about:blank') {
-      const loading = document.getElementById('gongmaeLoading');
+      const loading = document.getElementById(name + 'Loading');
       if (loading) loading.style.display = 'flex';
       frame.src = frame.dataset.src;
       frame.onload = () => { if (loading) loading.style.display = 'none'; };
@@ -4932,11 +4950,14 @@ const STORAGE_KEY = 'booland_saves';
 function getSaves() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]'); } catch { return []; } }
 let selectedSaveIds = new Set();
 
-// ── 공매 물건 탭 → 수익률 분석으로 보내기 (gongmae.html 에서 호출) ──
+// ── 공매·경매 물건 탭 → 수익률 분석으로 보내기 (gongmae.html / gyeongmae.html 에서 호출) ──
 function receiveGongmae(it) {
+  const kind = it.kind || '공매';
   const setMoney = (id, v) => { const el = document.getElementById(id); if (el && v != null) { el.value = Number(v).toLocaleString('ko-KR'); } };
   const addrEl = document.getElementById('addr');
-  if (addrEl) addrEl.value = `[공매 ${it.id}] ${it.addr || ''}`.trim();
+  if (addrEl) addrEl.value = kind === '경매' ? (it.addr || '') : `[공매 ${it.id}] ${it.addr || ''}`.trim();
+  const caseEl = document.getElementById('caseNo');
+  if (caseEl && it.caseNo) caseEl.value = it.caseNo;
   setMoney('appraised', it.appraised);
   const ratioEl = document.getElementById('minBidRatio');
   if (ratioEl) ratioEl.value = '';
@@ -4950,7 +4971,7 @@ function receiveGongmae(it) {
   showTab('calc', calcTab);
   if (typeof syncBidRatio === 'function') syncBidRatio();
   if (typeof calc === 'function') calc();
-  if (typeof showToast === 'function') showToast('✅ 공매 물건을 수익률 분석에 넣었습니다');
+  if (typeof showToast === 'function') showToast(`✅ ${kind} 물건을 수익률 분석에 넣었습니다`);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 

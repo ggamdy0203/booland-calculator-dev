@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>경매 물건</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.Default.min.css">
+<style>
+  :root {
+    --blue:#1a56db; --blue-light:#e8f0fe; --text:#1f2937; --gray:#6b7280;
+    --border:#e5e7eb; --bg:#f0f4f8; --red:#dc2626; --green:#059669; --amber:#d97706;
+  }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; }
+  body { font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif; font-size:13px; color:var(--text); background:var(--bg); display:flex; flex-direction:column; }
+  button, input, select { font-family:inherit; font-size:12px; }
+
+  .bar { background:white; border-bottom:1px solid var(--border); padding:8px 12px; display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .bar select, .bar input[type=text], .bar input[type=number], .bar input[type=date] {
+    padding:6px 8px; border:1.5px solid #d0d7e4; border-radius:6px; background:white; }
+  .bar input[type=number] { width:78px; }
+  #q { flex:1; min-width:180px; }
+  .btn { padding:6px 12px; border:1.5px solid #d0d7e4; border-radius:6px; background:white; cursor:pointer; font-weight:600; white-space:nowrap; }
+  .btn:hover { border-color:var(--blue); color:var(--blue); }
+  .btn.on { background:var(--blue); border-color:var(--blue); color:white; }
+  .count { font-weight:700; color:var(--blue); white-space:nowrap; }
+  .grp { display:flex; align-items:center; gap:4px; padding:3px 8px; border:1px solid var(--border); border-radius:8px; background:#fafbfc; white-space:nowrap; }
+  .grp > span.lb { font-size:11px; color:var(--gray); font-weight:700; }
+  .chip { padding:5px 10px; border-radius:20px; border:1.5px solid #d0d7e4; background:white; cursor:pointer; font-size:12px; font-weight:600; white-space:nowrap; }
+  .chip.on { background:#fef3c7; border-color:#f59e0b; color:#92400e; }
+  details.dd { position:relative; }
+  details.dd > summary { list-style:none; cursor:pointer; }
+  details.dd > summary::-webkit-details-marker { display:none; }
+  details.dd .menu { position:absolute; z-index:1000; top:calc(100% + 4px); left:0; background:white; border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.12); padding:8px; min-width:170px; max-height:320px; overflow:auto; }
+  details.dd .menu label { display:flex; gap:6px; align-items:center; padding:4px 2px; cursor:pointer; white-space:nowrap; }
+  .notice { background:#fffbeb; color:#92400e; border-bottom:1px solid #fde68a; padding:6px 12px; font-size:12px; }
+
+  .main { flex:1; display:flex; min-height:0; }
+  #map { width:44%; min-width:280px; border-right:1px solid var(--border); }
+  .list { flex:1; overflow:auto; background:white; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  thead th { position:sticky; top:0; background:#f8fafc; border-bottom:1.5px solid var(--border); padding:7px 8px; text-align:left; white-space:nowrap; cursor:pointer; user-select:none; z-index:1; }
+  thead th:hover { color:var(--blue); }
+  thead th .ar { color:var(--blue); font-size:10px; }
+  tbody td { padding:6px 8px; border-bottom:1px solid #f1f5f9; white-space:nowrap; }
+  tbody tr { cursor:pointer; }
+  tbody tr:hover { background:#f8fafc; }
+  tbody tr.sel { background:var(--blue-light); }
+  td.num { text-align:right; font-variant-numeric:tabular-nums; }
+  td.addr { white-space:normal; min-width:240px; max-width:380px; }
+  .rt { font-size:11px; font-weight:700; margin-left:3px; }
+  .rt.low { color:var(--red); } .rt.mid { color:var(--amber); } .rt.hi { color:var(--blue); }
+  .kd { display:inline-block; padding:1px 7px; border-radius:10px; font-size:11px; font-weight:700; background:#eef2ff; color:#3730a3; }
+  .kd.파산자산 { background:#fee2e2; color:#991b1b; }
+  .kd.압류재산 { background:#e0f2fe; color:#075985; }
+  .kd.기타일반재산 { background:#f3e8ff; color:#6b21a8; }
+  .more { text-align:center; padding:12px; }
+  .empty { padding:40px; text-align:center; color:var(--gray); }
+
+  .pop { width:260px; font-size:12px; line-height:1.55; }
+  .pop img { width:100%; height:130px; object-fit:cover; border-radius:6px; margin-bottom:6px; background:#f1f5f9; }
+  .pop b.t { display:block; font-size:13px; margin-bottom:4px; }
+  .pop .row { display:flex; justify-content:space-between; gap:8px; }
+  .pop .row span:first-child { color:var(--gray); }
+  .pop .acts { display:flex; gap:6px; margin-top:8px; }
+  .pop .acts button { flex:1; padding:6px; border-radius:6px; border:none; cursor:pointer; font-weight:700; font-size:12px; }
+  .pop .go { background:var(--blue); color:white; }
+  .pop .ob { background:#f1f5f9; color:var(--text); }
+  .pop .tk { background:#fff7ed; color:#9a3412; }
+  .sp { display:inline-block; padding:0 6px; margin:1px 2px 1px 0; border-radius:8px; font-size:10.5px; font-weight:700; background:#fee2e2; color:#991b1b; }
+  .sp.soft { background:#f1f5f9; color:#475569; }
+  .ct { font-size:11px; color:var(--gray); }
+  #pvoChip.on { background:#dcfce7; border-color:#16a34a; color:#166534; }
+  .pvo-badge { display:inline-block; padding:1px 7px; border-radius:10px; font-size:11px; font-weight:700; background:#dcfce7; color:#166534; }
+  .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#111827; color:white; padding:9px 16px; border-radius:8px; font-size:12px; font-weight:600; z-index:5000; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.show { opacity:1; }
+
+  #adv { background:#fafbfc; }
+  .sep { width:1px; height:20px; background:#d0d7e4; margin:0 2px; }
+
+  /* 용도 복수선택 패널 */
+  #usePanel { background:white; border-bottom:1px solid var(--border); max-height:46vh; overflow:auto; }
+  #usePanel.hide { display:none; }
+  .ut { width:100%; border-collapse:collapse; font-size:12.5px; }
+  .ut th, .ut td { border-bottom:1px solid var(--border); padding:8px 12px; vertical-align:middle; }
+  .ut th { width:170px; background:#f8fafc; text-align:left; font-weight:700; white-space:nowrap; border-right:1px solid var(--border); }
+  .ut label { cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
+  .ut .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:5px 12px; }
+  .ut .grid label { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ut .grid small { color:#9ca3af; font-size:11px; }
+  .ut input[type=checkbox] { width:15px; height:15px; accent-color:var(--blue); margin:0; }
+  .ut .head td { background:#fafbfc; }
+  .ut .foot { text-align:right; }
+  .ut .foot button { margin-left:6px; }
+  @media (max-width: 820px) { .ut th { width:110px; } .ut .grid { grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); } }
+  #adv.hide { display:none; }
+  @media (max-width: 820px) {
+    body { display:block; height:auto; }
+    .main { display:block; }
+    #map { width:100%; height:55vh; min-width:0; border-right:none; border-bottom:1px solid var(--border); }
+    .list { overflow:visible; }
+    #q { min-width:100%; }
+  }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <select id="fileSel" title="수집 날짜"></select>
+  <input id="q" type="text" placeholder="검색 (주소, 사건번호, 법원) · Enter = 지도 이동">
+  <button class="btn" id="mapOnlyBtn" title="지도에 보이는 영역의 물건만 목록에 표시">🗺 지도 연동</button>
+  <button class="btn" id="csvBtn" title="지금 걸러진 목록을 엑셀(CSV)로 저장">⬇ 목록 저장</button>
+  <button class="btn" id="resetBtn">↺ 초기화</button>
+  <span class="count" id="cnt">-</span>
+</div>
+
+<div class="bar" id="filters">
+  <span class="chip" data-type="apt">아파트</span>
+  <span class="chip" data-type="villa" title="다세대주택·연립주택·빌라">다세대</span>
+  <span class="chip" data-type="offi">오피스텔</span>
+  <span class="sep"></span>
+  <span class="chip" data-rate="80">감정가 80% 이하</span>
+  <span class="chip" data-rate="60">감정가 60% 이하</span>
+  <span class="chip" data-rate="40">감정가 40% 이하</span>
+  <span class="chip" data-rate="20">감정가 20% 이하</span>
+  <span class="sep"></span>
+  <span class="chip" data-preset="clean" title="유치권·법정지상권·선순위·대항력·지분 등 특수조건 표시가 없는 물건만">특수조건 없음</span>
+  <span class="chip" data-preset="week" title="오늘부터 7일 안에 매각기일이 있는 물건">이번 주 매각</span>
+  <button class="btn" id="advBtn">🔍 상세 필터 ▾</button>
+</div>
+<div class="bar" id="adv">
+  <details class="dd" id="kdDD"><summary class="btn">법원 ▾</summary><div class="menu" id="kdMenu"></div></details>
+  <details class="dd" id="spDD"><summary class="btn">특수조건 ▾</summary><div class="menu" id="spMenu"></div></details>
+  <button class="btn" id="useBtn">용도 ▾</button>
+  <select id="sdSel"><option value="">시도 전체</option></select>
+  <select id="sggSel"><option value="">시군구 전체</option></select>
+
+  <span class="grp"><span class="lb">감정가(억)</span><input type="number" id="apMin" min="0" step="0.1" placeholder="최소">~<input type="number" id="apMax" min="0" step="0.1" placeholder="최대"></span>
+  <span class="grp"><span class="lb">최저가(억)</span><input type="number" id="mnMin" min="0" step="0.1" placeholder="최소">~<input type="number" id="mnMax" min="0" step="0.1" placeholder="최대"></span>
+  <span class="grp"><span class="lb">최저가율 ≤</span><input type="number" id="rtMax" min="0" max="200" step="1" placeholder="%">%</span>
+  <span class="grp"><span class="lb">유찰 ≥</span><input type="number" id="ufMin" min="0" step="1" placeholder="회">회</span>
+  <span class="grp"><span class="lb">매각기일</span><input type="date" id="bsFrom">~<input type="date" id="bsTo"></span>
+  <select id="stSel" style="display:none"><option value=""></option></select>
+  <label class="grp"><input type="checkbox" id="noShare"> 지분 제외</label>
+  <label class="grp"><input type="checkbox" id="noBatch"> 일괄매각 제외</label>
+</div>
+<div id="usePanel" class="hide"></div>
+<div class="notice" id="notice" style="display:none"></div>
+
+<div class="main">
+  <div id="map"></div>
+  <div class="list">
+    <table>
+      <thead><tr id="thead"></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <div id="more" class="more"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.min.js"></script>
+<script>
+// ─────────────────────────────────────────────────────────────
+//  경매 물건 (대법원 법원경매정보) — data/gyeongmae/{날짜}.json 을 읽어 지도·목록으로 표시
+//  자료는 scripts/gyeongmae/collect_gyeongmae.py 가 내 PC에서 매주 자동 수집해 올림 (README 참고)
+// ─────────────────────────────────────────────────────────────
+const VWORLD_KEY = '68E62C9C-9CDD-3A7A-AC25-4574AA4AA17F';
+const PAGE = 200;
+const $ = id => document.getElementById(id);
+const won = v => (v == null || v === '') ? '-' : Number(v).toLocaleString('ko-KR');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const WEEK = ['일','월','화','수','목','금','토'];
+const dayOf = d => { const t = new Date(d + 'T00:00:00'); return isNaN(t) ? '' : WEEK[t.getDay()]; };
+const SOFT_SP = new Set(['일괄', '농지취득', '재매각', '공유자우선매수']);   // 주의 정도가 낮은 표시
+
+let ALL = [], VIEW = [], shown = PAGE, sortKey = 'dt', sortDir = 1, selId = null, mapOnly = false, preset = new Set();
+const sel = { kd:new Set(), u2:new Set(), sp:new Set() };
+
+const COLS = [
+  ['cs','사건번호'], ['ct','법원'], ['nm','주소'], ['ap','감정가'], ['mn','최저가'], ['uf','유찰'],
+  ['u3','용도'], ['ba','건물(㎡)'], ['la','토지(㎡)'], ['dt','매각기일'], ['sp','특수조건'], ['dup','중복'],
+];
+
+// ── 지도 ───────────────────────────────────────────────────────
+const map = L.map('map', { zoomControl:true, preferCanvas:true }).setView([36.3, 127.8], 7);
+const vBase = L.tileLayer(`https://api.vworld.kr/req/wmts/1.0.0/${VWORLD_KEY}/Base/{z}/{y}/{x}.png`, { maxZoom:19, minZoom:6, attribution:'© VWorld' });
+const vSat  = L.tileLayer(`https://api.vworld.kr/req/wmts/1.0.0/${VWORLD_KEY}/Satellite/{z}/{y}/{x}.jpeg`, { maxZoom:19, minZoom:6, attribution:'© VWorld' });
+const vHyb  = L.tileLayer(`https://api.vworld.kr/req/wmts/1.0.0/${VWORLD_KEY}/Hybrid/{z}/{y}/{x}.png`, { maxZoom:19, minZoom:6 });
+const osm   = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19, attribution:'© OpenStreetMap' });
+let tileErr = 0;
+vBase.on('tileerror', () => { if (++tileErr === 8 && map.hasLayer(vBase)) { map.removeLayer(vBase); osm.addTo(map); } });
+vBase.addTo(map);
+L.control.layers({ '일반지도':vBase, '항공사진':L.layerGroup([vSat, vHyb]), 'OpenStreetMap':osm }, null, { position:'bottomleft' }).addTo(map);
+const cluster = L.markerClusterGroup({ chunkedLoading:true, maxClusterRadius:48, spiderfyOnMaxZoom:true, showCoverageOnHover:false });
+map.addLayer(cluster);
+const markers = new Map();
+map.on('moveend', () => { if (mapOnly) applyFilters(false); });
+
+const hardSp = r => (r.sp || []).filter(t => !SOFT_SP.has(t));
+function pinIcon(r) {
+  const c = hardSp(r).length ? '#dc2626' : (r.rt != null && r.rt <= 50) ? '#f59e0b' : '#1a56db';
+  return L.divIcon({ className:'', iconSize:[22,30], iconAnchor:[11,30], popupAnchor:[0,-26],
+    html:`<svg width="22" height="30" viewBox="0 0 22 30"><path d="M11 0C5 0 0 5 0 11c0 8 11 19 11 19s11-11 11-19C22 5 17 0 11 0z" fill="${c}"/><circle cx="11" cy="11" r="4.2" fill="white"/></svg>` });
+}
+const spHtml = r => (r.sp || []).map(t => `<span class="sp ${SOFT_SP.has(t) ? 'soft' : ''}">${esc(t)}</span>`).join('');
+
+function popupHtml(r) {
+  const rate = r.rt != null ? ` (${r.rt}%)` : '';
+  const area = [r.ba ? `건물 ${r.ba}㎡` : '', r.la ? `토지 ${r.la}㎡` : ''].filter(Boolean).join(' · ');
+  return `<div class="pop">
+    <b class="t">${esc(r.nm)}</b>
+    <div class="row"><span>사건번호</span><span><b>${esc(r.cs)}</b></span></div>
+    <div class="row"><span>법원</span><span>${esc(r.ct)} ${esc(r.dp || '')}</span></div>
+    <div class="row"><span>용도</span><span>${esc(r.u3 || '-')}</span></div>
+    ${area ? `<div class="row"><span>면적</span><span>${esc(area)}</span></div>` : ''}
+    <div class="row"><span>감정가</span><span>${won(r.ap)}원</span></div>
+    <div class="row"><span>최저가</span><span><b>${won(r.mn)}원</b>${rate}</span></div>
+    <div class="row"><span>유찰</span><span>${r.uf ?? 0}회</span></div>
+    <div class="row"><span>매각기일</span><span>${esc(r.dt || '-')}${r.dt ? `(${dayOf(r.dt)})` : ''} ${esc(r.tm || '')}</span></div>
+    ${r.plc ? `<div class="row"><span>장소</span><span>${esc(r.plc)}</span></div>` : ''}
+    ${r.ds ? `<div class="row"><span>중복·병합</span><span>${esc(r.ds)}</span></div>` : ''}
+    ${r.sp ? `<div style="margin-top:4px">${spHtml(r)}</div>` : ''}
+    <div class="acts">
+      <button class="go" onclick="sendToCalc('${esc(r.id)}')">수익률 분석으로</button>
+    </div>
+    <div class="acts" style="margin-top:6px">
+      <button class="tk" onclick="openTank('${esc(r.id)}')">탱크옥션</button>
+      <button class="ob" onclick="openCourt('${esc(r.id)}')">법원경매정보</button>
+    </div>
+  </div>`;
+}
+
+function drawMarkers() {
+  cluster.clearLayers(); markers.clear();
+  const list = [];
+  for (const r of PRE_BOUNDS) {
+    if (r.lat == null || r.lon == null) continue;
+    const m = L.marker([r.lat, r.lon], { icon:pinIcon(r) });
+    m.bindPopup(() => popupHtml(r), { maxWidth:280 });
+    m.on('click', () => selectRow(r.id, false));
+    markers.set(r.id, m); list.push(m);
+  }
+  cluster.addLayers(list);
+}
+let PRE_BOUNDS = [];
+
+// ── 데이터 불러오기 ────────────────────────────────────────────
+async function loadIndex() {
+  const r = await fetch('data/gyeongmae/index.json?t=' + Date.now(), { cache:'no-store' });
+  if (!r.ok) throw new Error('index');
+  const idx = await r.json();
+  $('fileSel').innerHTML = idx.files.map(f =>
+    `<option value="${f.date}">${f.date.slice(0,4)}-${f.date.slice(4,6)}-${f.date.slice(6)} 수집 · ${Number(f.count).toLocaleString('ko-KR')}건${f.source === 'sample' ? ' (시험용)' : ''}</option>`).join('');
+  if (idx.files.length) await loadFile(idx.files[0].date);
+}
+
+async function loadFile(date) {
+  $('cnt').textContent = '불러오는 중...';
+  const r = await fetch(`data/gyeongmae/${date}.json`);
+  const d = await r.json();
+  const today = new Date().toISOString().slice(0,10);
+  // 매각기일이 이미 지난 물건은 숨김 (주중에 지난 기일)
+  ALL = d.items.filter(x => !x.dt || x.dt >= today)
+    .map(x => ({ ...x, _s: `${x.cs} ${x.nm} ${x.ct} ${x.dp || ''} ${x.u3 || ''}`.toLowerCase() }));
+  $('notice').style.display = d.source === 'sample' ? '' : 'none';
+  $('notice').innerHTML = '🧪 시험용 자료입니다 (법원경매정보 일부 290건). PC 수집기를 설치해 첫 수집이 끝나면 전국 물건으로 바뀝니다.';
+  buildOptions();
+  applyFilters(true);
+}
+
+function buildOptions() {
+  const count = key => { const m = new Map(); ALL.forEach(r => { const k = r[key] || '(없음)'; m.set(k, (m.get(k) || 0) + 1); }); return [...m.entries()].sort((a,b) => b[1]-a[1]); };
+  $('kdMenu').innerHTML = count('ct').sort((a,b) => a[0].localeCompare(b[0],'ko')).map(([k,n]) => `<label><input type="checkbox" value="${esc(k)}" ${sel.kd.has(k)?'checked':''}> ${esc(k)} <small style="color:#999">${n}</small></label>`).join('');
+  const spc = new Map(); ALL.forEach(r => (r.sp || []).forEach(t => spc.set(t, (spc.get(t) || 0) + 1)));
+  $('spMenu').innerHTML = '<div style="font-size:11px;color:#6b7280;padding:2px 2px 6px">체크한 조건이 있는 물건만 보기</div>' +
+    [...spc.entries()].sort((a,b) => b[1]-a[1]).map(([k,n]) => `<label><input type="checkbox" value="${esc(k)}" ${sel.sp.has(k)?'checked':''}> ${esc(k)} <small style="color:#999">${n}</small></label>`).join('');
+  renderUsePanel();
+  const sds = count('sd').map(([k]) => k).filter(k => k !== '(없음)').sort((a,b) => a.localeCompare(b,'ko'));
+  const cur = $('sdSel').value;
+  $('sdSel').innerHTML = '<option value="">시도 전체</option>' + sds.map(s => `<option ${s===cur?'selected':''}>${esc(s)}</option>`).join('');
+  buildSgg();
+}
+// ── 용도 복수선택 (그룹별 체크) ───────────────────────────────
+const USE_GROUPS = [
+  { name:'주거용',            test: r => r.u2 === '주거용건물' },
+  { name:'상업 · 업무용',      test: r => r.u2 === '상업용및업무용' || r.u2 === '용도복합용' },
+  { name:'산업 · 특수용',      test: r => r.u2 === '산업용및기타특수용' },
+  { name:'토지',              test: r => r.u2 === '토지' },
+  { name:'기타',              test: () => true },
+];
+const useKey = r => r.u3 || r.u2 || '(없음)';
+let USE_TREE = [];
+function renderUsePanel() {
+  const groups = USE_GROUPS.map(g => ({ name:g.name, m:new Map() }));
+  ALL.forEach(r => {
+    const gi = USE_GROUPS.findIndex(g => g.test(r));
+    const m = groups[gi].m, k = useKey(r);
+    m.set(k, (m.get(k) || 0) + 1);
+  });
+  USE_TREE = groups.filter(g => g.m.size).map(g => ({ name:g.name, items:[...g.m.entries()].sort((a,b) => b[1]-a[1]) }));
+  const total = ALL.length;
+  $('usePanel').innerHTML = `<table class="ut">
+    <tr class="head"><th>물건종류 복수선택</th><td><label><input type="checkbox" data-all ${sel.u2.size ? '' : 'checked'}> <b>전체보기</b> <small style="color:#9ca3af">${total.toLocaleString('ko-KR')}</small></label></td></tr>
+    ${USE_TREE.map((g, gi) => {
+      const n = g.items.reduce((a, [, c]) => a + c, 0);
+      return `<tr><th><label><input type="checkbox" data-group="${gi}"> ${esc(g.name)} <small style="color:#9ca3af;font-weight:400">${n.toLocaleString('ko-KR')}</small></label></th>
+        <td><div class="grid">${g.items.map(([k, c]) =>
+          `<label title="${esc(k)}"><input type="checkbox" value="${esc(k)}" ${sel.u2.has(k) ? 'checked' : ''}> ${esc(k)} <small>${c.toLocaleString('ko-KR')}</small></label>`).join('')}</div></td></tr>`;
+    }).join('')}
+    <tr><td colspan="2" class="foot"><button class="btn" id="useClear">선택 해제</button><button class="btn on" id="useClose">닫기</button></td></tr>
+  </table>`;
+  syncUsePanel();
+}
+function syncUsePanel() {
+  const p = $('usePanel');
+  const all = p.querySelector('[data-all]');
+  if (all) all.checked = sel.u2.size === 0;
+  USE_TREE.forEach((g, gi) => {
+    const gb = p.querySelector(`[data-group="${gi}"]`);
+    if (!gb) return;
+    const on = g.items.filter(([k]) => sel.u2.has(k)).length;
+    gb.checked = on > 0 && on === g.items.length;
+    gb.indeterminate = on > 0 && on < g.items.length;
+  });
+  $('useBtn').textContent = sel.u2.size ? `용도 (${sel.u2.size}) ▾` : '용도 ▾';
+  $('useBtn').classList.toggle('on', sel.u2.size > 0);
+}
+
+function buildSgg() {
+  const sd = $('sdSel').value, cur = $('sggSel').value;
+  const list = [...new Set(ALL.filter(r => !sd || r.sd === sd).map(r => r.sgg).filter(Boolean))].sort((a,b) => a.localeCompare(b,'ko'));
+  $('sggSel').innerHTML = '<option value="">시군구 전체</option>' + list.map(s => `<option ${s===cur?'selected':''}>${esc(s)}</option>`).join('');
+}
+
+// ── 필터 ───────────────────────────────────────────────────────
+const TYPE_TEST = {
+  apt:   r => r.u3 === '아파트' || r.u3 === '주상복합',
+  villa: r => /다세대|연립|빌라/.test(r.u3 || ''),
+  offi:  r => r.u3 === '오피스텔',
+};
+const types = new Set();
+let rateMax = null;   // 감정가 대비 최저가 비율 상한 (80/60/40/20)
+function applyFilters(redrawMap = true) {
+  const q = $('q').value.trim().toLowerCase();
+  const eok = id => { const v = parseFloat($(id).value); return isNaN(v) ? null : v * 1e8; };
+  const apMin = eok('apMin'), apMax = eok('apMax'), mnMin = eok('mnMin'), mnMax = eok('mnMax');
+  const rtMax = parseFloat($('rtMax').value), ufMin = parseInt($('ufMin').value);
+  const bsFrom = $('bsFrom').value, bsTo = $('bsTo').value;
+  const sd = $('sdSel').value, sgg = $('sggSel').value;
+  const noShare = $('noShare').checked, noBatch = $('noBatch').checked;
+  const today = new Date().toISOString().slice(0,10);
+  const wk = new Date(Date.now() + 7 * 864e5).toISOString().slice(0,10);
+
+  PRE_BOUNDS = ALL.filter(r => {
+    if (q && !q.split(/\s+/).every(w => r._s.includes(w))) return false;
+    if (sel.kd.size && !sel.kd.has(r.ct || '(없음)')) return false;
+    if (sel.u2.size && !sel.u2.has(useKey(r))) return false;
+    if (sel.sp.size && !(r.sp || []).some(t => sel.sp.has(t))) return false;
+    if (sd && r.sd !== sd) return false;
+    if (sgg && r.sgg !== sgg) return false;
+    if (apMin != null && !(r.ap >= apMin)) return false;
+    if (apMax != null && !(r.ap <= apMax)) return false;
+    if (mnMin != null && !(r.mn >= mnMin)) return false;
+    if (mnMax != null && !(r.mn <= mnMax)) return false;
+    if (!isNaN(rtMax) && !(r.rt != null && r.rt <= rtMax)) return false;
+    if (!isNaN(ufMin) && !((r.uf || 0) >= ufMin)) return false;
+    if (bsFrom && !(r.dt && r.dt >= bsFrom)) return false;
+    if (bsTo && !(r.dt && r.dt <= bsTo)) return false;
+    if (noShare && r.sh === 'Y') return false;
+    if (noBatch && r.bt === 'Y') return false;
+    if (types.size && ![...types].some(t => TYPE_TEST[t](r))) return false;
+    if (rateMax != null && !(r.rt != null && r.rt <= rateMax)) return false;
+    if (preset.has('clean') && hardSp(r).length) return false;
+    if (preset.has('week') && !(r.dt && r.dt >= today && r.dt <= wk)) return false;
+    return true;
+  });
+  let list = PRE_BOUNDS;
+  if (mapOnly) { const b = map.getBounds(); list = list.filter(r => r.lat != null && b.contains([r.lat, r.lon])); }
+  VIEW = sortList(list);
+  shown = PAGE;
+  renderTable();
+  if (redrawMap) drawMarkers();
+  const noGeo = PRE_BOUNDS.filter(r => r.lat == null).length;
+  $('cnt').textContent = `${VIEW.length.toLocaleString('ko-KR')}건` + (VIEW.length !== ALL.length ? ` / 전체 ${ALL.length.toLocaleString('ko-KR')}` : '') + (noGeo ? ` · 위치없음 ${noGeo}` : '');
+}
+
+function sortList(list) {
+  const k = sortKey, d = sortDir;
+  return [...list].sort((a, b) => {
+    let x = a[k], y = b[k];
+    if (k === 'sp') { x = (a.sp || []).length; y = (b.sp || []).length; }
+    if (x == null || x === '') return 1;
+    if (y == null || y === '') return -1;
+    if (typeof x === 'number' && typeof y === 'number') return (x - y) * d;
+    return String(x).localeCompare(String(y), 'ko', { numeric:true }) * d;
+  });
+}
+
+// ── 목록 ───────────────────────────────────────────────────────
+function renderHead() {
+  $('thead').innerHTML = COLS.map(([k, t]) =>
+    `<th data-k="${k}">${t}${sortKey === k ? ` <span class="ar">${sortDir > 0 ? '▲' : '▼'}</span>` : ''}</th>`).join('');
+}
+function rtClass(rt) { return rt == null ? '' : rt <= 50 ? 'low' : rt <= 70 ? 'mid' : 'hi'; }
+function renderTable() {
+  renderHead();
+  if (!VIEW.length) { $('tbody').innerHTML = ''; $('more').innerHTML = '<div class="empty">조건에 맞는 물건이 없습니다.</div>'; return; }
+  $('tbody').innerHTML = VIEW.slice(0, shown).map(r => `
+    <tr data-id="${esc(r.id)}" class="${r.id === selId ? 'sel' : ''}">
+      <td><b>${esc(r.cs)}</b></td>
+      <td class="ct">${esc((r.ct || '').replace('지방법원', '지법'))}</td>
+      <td class="addr">${esc(r.nm)}</td>
+      <td class="num">${won(r.ap)}</td>
+      <td class="num">${won(r.mn)}${r.rt != null ? `<span class="rt ${rtClass(r.rt)}">(${r.rt}%)</span>` : ''}</td>
+      <td class="num">${r.uf ?? ''}</td>
+      <td>${esc(r.u3 || r.u2 || '')}</td>
+      <td class="num">${r.ba ?? ''}</td>
+      <td class="num">${r.la ?? ''}</td>
+      <td>${esc(r.dt || '')}${r.dt ? ` <small>(${dayOf(r.dt)})</small>` : ''}</td>
+      <td style="white-space:normal;min-width:90px">${spHtml(r)}</td>
+      <td class="num">${r.dup > 1 ? r.dup : ''}</td>
+    </tr>`).join('');
+  $('more').innerHTML = VIEW.length > shown
+    ? `<button class="btn" onclick="shown+=${PAGE};renderTable()">더 보기 (${(VIEW.length - shown).toLocaleString('ko-KR')}건 남음)</button>` : '';
+}
+
+function selectRow(id, fly = true) {
+  selId = id;
+  document.querySelectorAll('#tbody tr.sel').forEach(t => t.classList.remove('sel'));
+  const idx = VIEW.findIndex(r => r.id === id);
+  if (idx >= shown) { shown = Math.ceil((idx + 1) / PAGE) * PAGE; renderTable(); }
+  const tr = document.querySelector(`#tbody tr[data-id="${CSS.escape(id)}"]`);
+  if (tr) { tr.classList.add('sel'); if (!fly) tr.scrollIntoView({ block:'center', behavior:'smooth' }); }
+  if (fly) {
+    const m = markers.get(id), r = ALL.find(x => x.id === id);
+    if (m) cluster.zoomToShowLayer(m, () => m.openPopup());
+    else if (r && r.lat == null) toast('이 물건은 위치 정보가 없어 지도에 표시되지 않습니다');
+  }
+}
+
+// ── 수익률 분석으로 보내기 / 탱크옥션 / 법원경매정보 ─────────────
+function propTypeOf(r) {
+  const u = r.u3 || '';
+  if (/아파트|주상복합/.test(u)) return '아파트';
+  if (/오피스텔/.test(u)) return '오피스텔';
+  if (/다세대|연립|빌라/.test(u)) return '빌라/다세대';
+  if (/단독|다가구|다중|상가주택/.test(u)) return '단독주택';
+  if (r.u2 === '토지') return '토지';
+  return '상가';
+}
+function sendToCalc(id) {
+  const r = ALL.find(x => x.id === id);
+  if (!r) return;
+  const p = window.parent;
+  if (p && p !== window && typeof p.receiveGongmae === 'function') {
+    p.receiveGongmae({ kind:'경매', caseNo: `${r.ct} ${r.cs}`, addr: r.nm, appraised: r.ap, minBid: r.mn, propType: propTypeOf(r), area: r.ba, id: r.cs });
+  } else {
+    toast('부랜드 계산기 안에서 열었을 때만 사용할 수 있습니다');
+  }
+}
+// 탱크옥션 경매검색을 사건번호로 바로 검색 (로그인되어 있어야 상세 내용이 보임)
+function openTank(id) {
+  const r = ALL.find(x => x.id === id);
+  if (!r) return;
+  const m = (r.cs || '').match(/(\d{4})\D+(\d+)/);
+  const u = new URL('https://www.tankauction.com/ca/caList.php');
+  if (m) { u.searchParams.set('sn1', m[1]); u.searchParams.set('sn2', m[2]); }
+  window.open(u.toString(), '_blank', 'noopener');
+}
+// 법원경매정보 「경매사건검색」 열기 (주소창으로 사건을 바로 여는 방법이 없어 사건번호를 복사해 둠)
+function openCourt(id) {
+  const r = ALL.find(x => x.id === id);
+  if (!r) return;
+  const cs = (r.cs || '').replace(/\(\d+\)$/, '');
+  try { navigator.clipboard.writeText(cs); } catch (_) {}
+  toast(`${r.ct} ${cs} 복사됨 — 법원 선택 후 사건번호에 붙여 넣으세요`);
+  window.open('https://www.courtauction.go.kr/pgj/index.on?w2xPath=/pgj/ui/pgj100/PGJ159M00.xml', '_blank', 'noopener');
+}
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3200); }
+
+// ── 목록 저장 (CSV, 엑셀에서 바로 열림) ─────────────────────────
+function downloadCsv() {
+  const head = ['사건번호','법원','경매계','주소','용도','시도','시군구','읍면동','건물면적(㎡)','토지면적(㎡)','감정가','최저가','최저가율(%)','유찰횟수','매각기일','시간','특수조건','중복물건','lat','lon'];
+  const q = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g,'""')}"` : s; };
+  const lines = [head.join(',')].concat(VIEW.map(r => [r.cs,r.ct,r.dp,r.nm,r.u3,r.sd,r.sgg,r.emd,r.ba,r.la,r.ap,r.mn,r.rt,r.uf,r.dt,r.tm,(r.sp||[]).join(' '),r.dup,r.lat,r.lon].map(q).join(',')));
+  const blob = new Blob(['﻿' + lines.join('\n')], { type:'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `경매_${$('fileSel').value}_${VIEW.length}건.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// ── 이벤트 ─────────────────────────────────────────────────────
+let qTimer;
+$('q').addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(() => applyFilters(), 250); });
+$('q').addEventListener('keydown', async e => {
+  if (e.key !== 'Enter') return;
+  if (VIEW.length && VIEW[0].lat != null && VIEW.length <= 30) { selectRow(VIEW[0].id); return; }
+  try {
+    const d = await fetch('https://dapi.kakao.com/v2/local/search/address.json?size=1&query=' + encodeURIComponent($('q').value),
+      { headers:{ Authorization:'KakaoAK 665c3a3b10292afb05411a6cd25599da' } }).then(r => r.json());
+    const doc = d.documents?.[0];
+    if (doc) map.setView([+doc.y, +doc.x], 15);
+  } catch (_) {}
+});
+['apMin','apMax','mnMin','mnMax','rtMax','ufMin','bsFrom','bsTo','sggSel','noShare','noBatch'].forEach(id => $(id).addEventListener('change', () => applyFilters()));
+$('sdSel').addEventListener('change', () => { $('sggSel').value = ''; buildSgg(); applyFilters(); });
+$('kdMenu').addEventListener('change', e => { e.target.checked ? sel.kd.add(e.target.value) : sel.kd.delete(e.target.value); applyFilters(); });
+$('spMenu').addEventListener('change', e => { e.target.checked ? sel.sp.add(e.target.value) : sel.sp.delete(e.target.value); applyFilters(); });
+$('useBtn').addEventListener('click', () => { $('usePanel').classList.toggle('hide'); setTimeout(() => map.invalidateSize(), 50); });
+$('usePanel').addEventListener('change', e => {
+  const t = e.target;
+  if (t.hasAttribute('data-all')) { sel.u2.clear(); renderUsePanel(); }
+  else if (t.hasAttribute('data-group')) {
+    USE_TREE[+t.dataset.group].items.forEach(([k]) => t.checked ? sel.u2.add(k) : sel.u2.delete(k));
+    renderUsePanel();
+  } else { t.checked ? sel.u2.add(t.value) : sel.u2.delete(t.value); syncUsePanel(); }
+  applyFilters();
+});
+$('usePanel').addEventListener('click', e => {
+  if (e.target.id === 'useClear') { sel.u2.clear(); renderUsePanel(); applyFilters(); }
+  if (e.target.id === 'useClose') { $('usePanel').classList.add('hide'); setTimeout(() => map.invalidateSize(), 50); }
+});
+document.querySelectorAll('[data-type]').forEach(c => c.addEventListener('click', () => {
+  const k = c.dataset.type;
+  types.has(k) ? types.delete(k) : types.add(k);
+  c.classList.toggle('on', types.has(k));
+  applyFilters();
+}));
+document.querySelectorAll('[data-rate]').forEach(c => c.addEventListener('click', () => {
+  const v = +c.dataset.rate;
+  rateMax = rateMax === v ? null : v;
+  document.querySelectorAll('[data-rate]').forEach(x => x.classList.toggle('on', +x.dataset.rate === rateMax));
+  applyFilters();
+}));
+document.addEventListener('click', e => document.querySelectorAll('details.dd[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }));
+document.querySelectorAll('[data-preset]').forEach(c => c.addEventListener('click', () => {
+  const k = c.dataset.preset;
+  preset.has(k) ? preset.delete(k) : preset.add(k);
+  c.classList.toggle('on', preset.has(k));
+  applyFilters();
+}));
+$('thead').addEventListener('click', e => {
+  const th = e.target.closest('th'); if (!th) return;
+  const k = th.dataset.k;
+  sortDir = sortKey === k ? -sortDir : 1; sortKey = k;
+  VIEW = sortList(VIEW); renderTable();
+});
+$('tbody').addEventListener('click', e => { const tr = e.target.closest('tr'); if (tr) selectRow(tr.dataset.id); });
+$('mapOnlyBtn').addEventListener('click', () => { mapOnly = !mapOnly; $('mapOnlyBtn').classList.toggle('on', mapOnly); applyFilters(false); });
+$('csvBtn').addEventListener('click', downloadCsv);
+const setAdv = open => { $('adv').classList.toggle('hide', !open); $('advBtn').classList.toggle('on', open); $('advBtn').textContent = open ? '🔍 상세 필터 ▴' : '🔍 상세 필터 ▾'; setTimeout(() => map.invalidateSize(), 50); };
+setAdv(window.innerWidth >= 1100);
+$('advBtn').addEventListener('click', () => setAdv($('adv').classList.contains('hide')));
+$('fileSel').addEventListener('change', e => loadFile(e.target.value));
+$('resetBtn').addEventListener('click', () => {
+  ['q','apMin','apMax','mnMin','mnMax','rtMax','ufMin','bsFrom','bsTo'].forEach(id => $(id).value = '');
+  ['sdSel','sggSel'].forEach(id => $(id).value = '');
+  $('noShare').checked = $('noBatch').checked = false;
+  sel.kd.clear(); sel.u2.clear(); sel.sp.clear(); preset.clear(); types.clear(); rateMax = null;
+  document.querySelectorAll('[data-preset],[data-type],[data-rate]').forEach(c => c.classList.remove('on'));
+  renderUsePanel();
+  document.querySelectorAll('.menu input').forEach(i => i.checked = false);
+  buildSgg(); applyFilters();
+});
+window.addEventListener('resize', () => map.invalidateSize());
+document.addEventListener('visibilitychange', () => map.invalidateSize());
+
+loadIndex().catch(e => {
+  $('cnt').textContent = '아직 수집된 경매 자료가 없습니다';
+  $('notice').style.display = '';
+  $('notice').innerHTML = '📥 아직 경매 자료가 없습니다. PC에 경매 수집기를 설치하면 매주 자동으로 채워집니다 (README의 「경매 물건」 참고).';
+  console.error(e);
+});
+</script>
+</body>
+</html>

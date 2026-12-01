@@ -1,0 +1,418 @@
+"""
+법원경매 물건 전체 수집 → GitHub 저장소(data/gyeongmae/YYYYMMDD.json)에 올리기
+
+- 출처: 대법원 「법원경매정보」 물건상세검색 (https://www.courtauction.go.kr) — 무료 공개 정보
+- 법원경매정보는 해외 서버(GitHub Actions)에서 접속이 막혀 있어서, 한국에 있는 내 PC에서 실행합니다.
+  (설치.bat 이 매주 월요일 아침 자동 실행되도록 윈도우 작업 스케줄러에 등록해 줍니다)
+- 필요한 것: 파이썬 3.9 이상 (추가 설치 없음)
+- 실행:  python collect_gyeongmae.py            → 수집 + GitHub 올리기
+         python collect_gyeongmae.py --local    → 수집만 (이 폴더의 결과 폴더에 저장)
+- 설정: 같은 폴더의 설정.json  { "github_token": "...", "repo": "ggamdy0203/booland-calculator-dev" }
+- 수집 항목에는 사람 이름 같은 개인정보가 없습니다 (주소·감정가·최저가·기일·법원 등 물건 정보만).
+"""
+import base64, http.cookiejar, json, math, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+from datetime import datetime, timedelta, timezone
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CONF_PATH = os.path.join(HERE, '설정.json')
+OUT_DIR = os.path.join(HERE, '결과')
+LOG_PATH = os.path.join(HERE, '수집기록.txt')
+CACHE_PATH = os.path.join(HERE, 'geocache.json')
+
+BASE = 'https://www.courtauction.go.kr'
+SEARCH_URL = BASE + '/pgj/pgjsearch/searchControllerMain.on'
+PAGE_SIZE = 50            # 법원경매정보가 한 번에 주는 최대 줄 수
+DELAY = 0.7               # 요청 사이 쉬는 시간(초) — 사이트에 부담 주지 않도록
+KEEP_FILES = 8            # 저장소에 최근 8주치만 보관
+KAKAO_KEY = '665c3a3b10292afb05411a6cd25599da'
+KST = timezone(timedelta(hours=9))
+UA = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+      '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36')
+
+# 용도 코드 (법원경매정보 용도 분류)
+USE = {
+    '10101': '전', '10102': '답', '10103': '과수원', '10104': '목장용지', '10105': '임야', '10106': '광천지',
+    '10107': '염전', '10108': '대지', '10109': '공장용지', '10110': '학교용지', '10111': '주차장',
+    '10112': '주유소용지', '10113': '창고용지', '10114': '도로', '10115': '철도용지', '10116': '제방',
+    '10117': '하천', '10118': '구거', '10119': '유지', '10120': '양어장', '10121': '수도용지', '10122': '공원',
+    '10123': '체육용지', '10124': '유원지', '10125': '종교용지', '10126': '사적지', '10127': '묘지', '10128': '잡종지',
+    '20101': '단독주택', '20102': '다가구주택', '20103': '다중주택', '20104': '아파트', '20105': '연립주택',
+    '20106': '다세대주택', '20107': '기숙사', '20108': '빌라', '20109': '상가주택', '20110': '오피스텔',
+    '20111': '주상복합', '21101': '근린생활시설', '21102': '문화및집회시설', '21103': '종교시설',
+    '21104': '판매시설', '21105': '운수시설', '21106': '의료시설', '21107': '교육연구시설', '21108': '노유자시설',
+    '21109': '수련시설', '21110': '운동시설', '21111': '업무시설', '21112': '숙박시설', '21113': '위락시설',
+    '21114': '교정및군사시설', '21115': '방송통신시설', '21116': '발전시설', '21117': '묘지관련시설',
+    '21118': '관광휴게시설', '22101': '공장', '22102': '창고시설', '22103': '위험물저장및처리시설',
+    '22104': '자동차관련시설', '22105': '동물및식물관련시설', '22106': '분뇨및쓰레기처리시설',
+    '23101': '주/상용건물', '23102': '주/산용건물', '23103': '기타복합용건물', '40101': '어업권',
+    '40102': '광업권', '40103': '농업권', '40201': '기타',
+}
+MID = {'101': '토지', '201': '주거용건물', '211': '상업용및업무용', '221': '산업용및기타특수용',
+       '231': '용도복합용', '401': '권리', '402': '기타'}
+# 비고(특수조건)에서 찾아 표시할 단어
+SPECIAL = ['지분', '일괄', '유치권', '법정지상권', '분묘기지권', '선순위', '대항력', '위반건축물', '맹지', '농지취득',
+           '토지별도등기', '대지권미등기', '대지권없음', '재매각', '임차권등기', '공유자우선매수']
+
+
+def log(msg):
+    line = f'[{datetime.now(KST):%Y-%m-%d %H:%M:%S}] {msg}'
+    print(line, flush=True)
+    try:
+        with open(LOG_PATH, 'a', encoding='utf-8') as f:
+            f.write(line + '\n')
+    except OSError:
+        pass
+
+
+# ── 법원경매정보 접속 ──────────────────────────────────────────
+class Court:
+    def __init__(self):
+        self.jar = http.cookiejar.CookieJar()
+        self.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+        self.referer = BASE + '/pgj/index.on?w2xPath=/pgj/ui/pgj100/PGJ151F00.xml'
+
+    def open_site(self):
+        req = urllib.request.Request(self.referer, headers={'User-Agent': UA})
+        with self.op.open(req, timeout=30) as r:
+            html = r.read().decode('utf-8', 'ignore')
+        if '시스템 작업' in html or '시스템안내' in html[:2000]:
+            raise RuntimeError('법원경매정보가 접속을 막았거나 점검 중입니다 (해외 IP·VPN이면 꺼 주세요).')
+
+    def search(self, page, start, end):
+        body = {
+            'dma_pageInfo': {'pageNo': page, 'pageSize': PAGE_SIZE, 'bfPageNo': '', 'startRowNo': 1,
+                             'totalCnt': '', 'totalYn': 'Y', 'groupTotalCount': ''},
+            'dma_srchGdsDtlSrchInfo': {
+                'rletDspslSpcCondCd': '', 'bidDvsCd': '000331', 'mvprpRletDvsCd': '00031R',
+                'cortAuctnSrchCondCd': '0004601', 'rprsAdongSdCd': '', 'rprsAdongSggCd': '', 'rprsAdongEmdCd': '',
+                'rdnmSdCd': '', 'rdnmSggCd': '', 'rdnmNo': '', 'mvprpDspslPlcAdongSdCd': '',
+                'mvprpDspslPlcAdongSggCd': '', 'mvprpDspslPlcAdongEmdCd': '', 'rdDspslPlcAdongSdCd': '',
+                'rdDspslPlcAdongSggCd': '', 'rdDspslPlcAdongEmdCd': '', 'cortOfcCd': '', 'jdbnCd': '',
+                'execrOfcDvsCd': '', 'lclDspslGdsLstUsgCd': '', 'mclDspslGdsLstUsgCd': '',
+                'sclDspslGdsLstUsgCd': '', 'cortAuctnMbrsId': '', 'aeeEvlAmtMin': '', 'aeeEvlAmtMax': '',
+                'lwsDspslPrcRateMin': '', 'lwsDspslPrcRateMax': '', 'flbdNcntMin': '', 'flbdNcntMax': '',
+                'objctArDtsMin': '', 'objctArDtsMax': '', 'mvprpArtclKndCd': '', 'mvprpArtclNm': '',
+                'mvprpAtchmPlcTypCd': '', 'notifyLoc': 'off', 'lafjOrderBy': '', 'pgmId': 'PGJ151F01',
+                'csNo': '', 'cortStDvs': '1', 'statNum': 1, 'bidBgngYmd': start, 'bidEndYmd': end,
+                'dspslDxdyYmd': '', 'fstDspslHm': '', 'scndDspslHm': '', 'thrdDspslHm': '', 'fothDspslHm': '',
+                'dspslPlcNm': '', 'lwsDspslPrcMin': '', 'lwsDspslPrcMax': '', 'grbxTypCd': '', 'gdsVendNm': '',
+                'fuelKndCd': '', 'carMdyrMax': '', 'carMdyrMin': '', 'carMdlNm': '', 'sideDvsCd': ''},
+        }
+        data = json.dumps(body).encode('utf-8')
+        for i in range(4):
+            try:
+                req = urllib.request.Request(SEARCH_URL, data=data, method='POST', headers={
+                    'User-Agent': UA, 'Content-Type': 'application/json;charset=UTF-8',
+                    'Accept': 'application/json', 'Origin': BASE, 'Referer': self.referer,
+                    'submissionid': 'mf_wfm_mainFrame_sbm_selectGdsDtlSrch', 'SC-Userid': 'SYSTEM'})
+                with self.op.open(req, timeout=60) as r:
+                    j = json.loads(r.read().decode('utf-8'))
+                d = j.get('data') or {}
+                return d.get('dma_pageInfo') or {}, d.get('dlt_srchResult') or []
+            except Exception as e:  # noqa: BLE001
+                if i == 3:
+                    raise
+                log(f'  {page}쪽 다시 시도 ({e})')
+                time.sleep(5 * (i + 1))
+
+
+def fetch_all():
+    c = Court()
+    c.open_site()
+    today = datetime.now(KST)
+    start, end = today.strftime('%Y%m%d'), (today + timedelta(days=365)).strftime('%Y%m%d')
+    info, rows = c.search(1, start, end)
+    total = int(info.get('totalCnt') or 0)
+    if not total:
+        raise RuntimeError('검색 결과가 0건입니다 (사이트 구조가 바뀌었을 수 있음).')
+    pages = math.ceil(total / PAGE_SIZE)
+    log(f'전국 진행 물건 {info.get("groupTotalCount")}건 ({total}줄, {pages}쪽) 수집 시작')
+    seen, out = set(), []
+
+    def add(rs):
+        for r in rs:
+            if r.get('docid') and r['docid'] not in seen:
+                seen.add(r['docid'])
+                out.append(r)
+    add(rows)
+    for p in range(2, pages + 1):
+        time.sleep(DELAY)
+        _, rs = c.search(p, start, end)
+        if not rs:
+            break
+        add(rs)
+        if p % 100 == 0:
+            log(f'  {p}/{pages}쪽')
+    log(f'원본 {len(out)}줄 받음')
+    return out
+
+
+# ── 좌표: 법원경매정보 좌표(KATEC) → 위경도(WGS84) ──────────────
+def katec_to_wgs84(x, y):
+    a = 6377397.155; f = 1 / 299.1528128; e2 = 2 * f - f * f
+    k0, lat0, lon0, x0, y0 = 0.9999, math.radians(38), math.radians(128), 400000, 600000
+    ep2 = e2 / (1 - e2)
+    c0 = 1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256
+
+    def M(phi):
+        return a * (c0 * phi - (3 * e2 / 8 + 3 * e2 ** 2 / 32 + 45 * e2 ** 3 / 1024) * math.sin(2 * phi)
+                    + (15 * e2 ** 2 / 256 + 45 * e2 ** 3 / 1024) * math.sin(4 * phi)
+                    - (35 * e2 ** 3 / 3072) * math.sin(6 * phi))
+    mu = (M(lat0) + (y - y0) / k0) / (a * c0)
+    e1 = (1 - math.sqrt(1 - e2)) / (1 + math.sqrt(1 - e2))
+    p1 = (mu + (3 * e1 / 2 - 27 * e1 ** 3 / 32) * math.sin(2 * mu) + (21 * e1 ** 2 / 16 - 55 * e1 ** 4 / 32) * math.sin(4 * mu)
+          + (151 * e1 ** 3 / 96) * math.sin(6 * mu) + (1097 * e1 ** 4 / 512) * math.sin(8 * mu))
+    C1 = ep2 * math.cos(p1) ** 2; T1 = math.tan(p1) ** 2
+    N1 = a / math.sqrt(1 - e2 * math.sin(p1) ** 2); R1 = a * (1 - e2) / (1 - e2 * math.sin(p1) ** 2) ** 1.5
+    D = (x - x0) / (N1 * k0)
+    lat = p1 - (N1 * math.tan(p1) / R1) * (D * D / 2 - (5 + 3 * T1 + 10 * C1 - 4 * C1 * C1 - 9 * ep2) * D ** 4 / 24
+                                           + (61 + 90 * T1 + 298 * C1 + 45 * T1 * T1 - 252 * ep2 - 3 * C1 * C1) * D ** 6 / 720)
+    lon = lon0 + (D - (1 + 2 * T1 + C1) * D ** 3 / 6 + (5 - 2 * C1 + 28 * T1 - 3 * C1 * C1 + 8 * ep2 + 24 * T1 * T1) * D ** 5 / 120) / math.cos(p1)
+    # Bessel → WGS84
+    N = a / math.sqrt(1 - e2 * math.sin(lat) ** 2)
+    X = N * math.cos(lat) * math.cos(lon); Y = N * math.cos(lat) * math.sin(lon); Z = N * (1 - e2) * math.sin(lat)
+    tx, ty, tz = -115.80, 474.99, 674.11
+    rx, ry, rz = [math.radians(v / 3600) for v in (1.16, -2.31, -1.63)]; s = 6.43e-6
+    X2 = tx + (1 + s) * (X - rz * Y + ry * Z)
+    Y2 = ty + (1 + s) * (rz * X + Y - rx * Z)
+    Z2 = tz + (1 + s) * (-ry * X + rx * Y + Z)
+    a2 = 6378137.0; f2 = 1 / 298.257223563; e22 = 2 * f2 - f2 * f2
+    lon2 = math.atan2(Y2, X2); p = math.hypot(X2, Y2); lat2 = math.atan2(Z2, p * (1 - e22))
+    for _ in range(6):
+        N2 = a2 / math.sqrt(1 - e22 * math.sin(lat2) ** 2)
+        lat2 = math.atan2(Z2 + e22 * N2 * math.sin(lat2), p)
+    return round(math.degrees(lat2), 6), round(math.degrees(lon2), 6)
+
+
+def kakao_geocode(items):
+    """법원 좌표가 없는 물건만 카카오 주소검색으로 위치 찾기 (찾은 건 geocache.json 에 보관)"""
+    try:
+        cache = json.load(open(CACHE_PATH, encoding='utf-8'))
+    except (OSError, ValueError):
+        cache = {}
+    need = [r for r in items if r.get('lat') is None and r.get('_q')]
+    hit = 0
+    for r in need[:800]:
+        q = r['_q']
+        if q not in cache:
+            try:
+                req = urllib.request.Request('https://dapi.kakao.com/v2/local/search/address.json?size=1&query='
+                                             + urllib.parse.quote(q), headers={'Authorization': f'KakaoAK {KAKAO_KEY}'})
+                with urllib.request.urlopen(req, timeout=20) as resp:
+                    d = json.loads(resp.read().decode('utf-8'))
+                doc = (d.get('documents') or [None])[0]
+                cache[q] = [round(float(doc['y']), 6), round(float(doc['x']), 6)] if doc else None
+            except Exception:  # noqa: BLE001
+                continue
+            time.sleep(0.05)
+        if cache.get(q):
+            r['lat'], r['lon'] = cache[q]
+            hit += 1
+    json.dump(cache, open(CACHE_PATH, 'w', encoding='utf-8'), ensure_ascii=False)
+    if need:
+        log(f'좌표 없는 물건 {len(need)}건 중 {hit}건 카카오로 위치 찾음')
+
+
+# ── 물건 단위로 묶기 ───────────────────────────────────────────
+SQM = re.compile(r'([\d,]+(?:\.\d+)?)\s*㎡')
+
+
+def sqm_sum(text):
+    tot = 0.0
+    for m in SQM.finditer(text or ''):
+        try:
+            tot += float(m.group(1).replace(',', ''))
+        except ValueError:
+            pass
+    return round(tot, 2) if tot else None
+
+
+def num(v):
+    try:
+        return int(float(v))
+    except (TypeError, ValueError):
+        return None
+
+
+def build(raw):
+    groups = {}
+    for r in raw:
+        if str(r.get('lclsUtilCd', '')).startswith('3') or r.get('mokGbncd') == '04':
+            continue          # 자동차·중기·선박 제외 (부동산만)
+        key = f"{r.get('boCd')}-{r.get('saNo')}-{r.get('maemulSer')}"
+        groups.setdefault(key, []).append(r)
+    per_case = {}
+    for k in groups:
+        bo, sa, _ = k.split('-')
+        per_case[(bo, sa)] = per_case.get((bo, sa), 0) + 1
+
+    items = []
+    for key, rs in groups.items():
+        rs.sort(key=lambda r: num(r.get('mokmulSer')) or 0)
+        f = rs[0]
+        bo, sa, ms = key.split('-')
+        cs = f.get('srnSaNo', '')
+        if per_case[(bo, sa)] > 1:
+            cs += f'({ms})'
+        main = next((r for r in rs if r.get('mokGbncd') == '03'), None) \
+            or next((r for r in rs if r.get('mokGbncd') == '02'), None) or f
+        sc = str(main.get('sclsUtilCd') or '')
+        u3 = USE.get(sc) or (main.get('dspslUsgNm') or '').split(',')[0] or '기타'
+        u2 = MID.get(sc[:3], '토지' if sc.startswith('10') else '기타')
+        ba = sum(filter(None, (sqm_sum(r.get('pjbBuldList') or r.get('areaList')) for r in rs if r.get('mokGbncd') in ('02', '03')))) or None
+        la = sum(filter(None, (sqm_sum(r.get('areaList')) for r in rs if r.get('mokGbncd') == '01'))) or None
+        lots = {(r.get('hjguDong'), r.get('daepyoLotno')) for r in rs if r.get('daepyoLotno')}
+        nm = re.sub(r'\s+', ' ', (f.get('printSt') or '')).strip()
+        if main is not f and main.get('printSt'):
+            nm = re.sub(r'\s+', ' ', main['printSt']).strip()
+        if len(lots) > 1:
+            nm += f' 외 {len(lots) - 1}필지'
+        bigo = re.sub(r'\s+', ' ', ' '.join(dict.fromkeys(r.get('mulBigo') or '' for r in rs))).strip()
+        ap, mn = num(f.get('gamevalAmt')), num(f.get('minmaePrice'))
+        gd = f.get('maeGiil') or ''
+        hh = f.get('maeHh1') or ''
+        it = {
+            'id': key, 'cs': cs, 'ct': f.get('jiwonNm', ''), 'dp': f.get('jpDeptNm', ''), 'tel': f.get('tel', ''),
+            'nm': nm, 'sd': f.get('hjguSido', ''), 'sgg': f.get('hjguSigu', ''), 'emd': f.get('hjguDong', ''),
+            'u2': u2, 'u3': u3, 'ap': ap, 'mn': mn,
+            'rt': round(mn * 100 / ap) if ap and mn is not None else None,
+            'uf': num(f.get('yuchalCnt')) or 0,
+            'dt': f'{gd[:4]}-{gd[4:6]}-{gd[6:8]}' if len(gd) == 8 else '',
+            'tm': f'{hh[:2]}:{hh[2:4]}' if len(hh) == 4 else '',
+            'plc': f.get('maePlace', ''), 'ba': ba, 'la': la,
+            'sh': 'Y' if '지분' in bigo else '', 'bt': 'Y' if '일괄' in bigo else '',
+            # 비고 원문은 사람 이름(임차인 등)이 섞일 수 있어 공개 자료에는 넣지 않고, 특수조건 단어만 표시
+            'sp': [w for w in SPECIAL if w in bigo.replace(' ', '')],
+            'ds': re.sub(r'<br\s*/?>', ', ', ' '.join(filter(None, [f.get('dupSaNo'), f.get('byungSaNo')]))),
+            'lat': None, 'lon': None,
+        }
+        if not it['sp']:
+            del it['sp']
+        for k in ('ds', 'sh', 'bt', 'tel'):
+            if not it[k]:
+                del it[k]
+        x, y = num(main.get('xCordi')) or num(f.get('xCordi')), num(main.get('yCordi')) or num(f.get('yCordi'))
+        if x and y and 100000 < x < 700000 and 100000 < y < 800000:
+            it['lat'], it['lon'] = katec_to_wgs84(x, y)
+        else:
+            q = ' '.join(filter(None, [f.get('hjguSido'), f.get('hjguSigu'), f.get('hjguDong'), f.get('daepyoLotno')]))
+            it['_q'] = q
+        it['_addr'] = (it['sd'], it['sgg'], it['emd'], f.get('daepyoLotno'))
+        items.append(it)
+
+    kakao_geocode(items)
+    cnt = {}
+    for it in items:
+        cnt[it['_addr']] = cnt.get(it['_addr'], 0) + 1
+    for it in items:
+        it['dup'] = cnt[it.pop('_addr')]
+        it.pop('_q', None)
+    items.sort(key=lambda r: (r['dt'], r['ct'], r['cs']))
+    return items
+
+
+# ── GitHub 저장소에 올리기 (git 설치 없이 GitHub API로 한 번에 커밋) ──
+class GitHub:
+    def __init__(self, token, repo):
+        self.token, self.repo = token, repo
+
+    def call(self, method, path, body=None):
+        url = f'https://api.github.com/repos/{self.repo}{path}'
+        data = json.dumps(body).encode('utf-8') if body is not None else None
+        req = urllib.request.Request(url, data=data, method=method, headers={
+            'Authorization': f'Bearer {self.token}', 'Accept': 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'booland-gyeongmae',
+            'Content-Type': 'application/json'})
+        try:
+            with urllib.request.urlopen(req, timeout=300) as r:
+                return json.loads(r.read().decode('utf-8') or 'null')
+        except urllib.error.HTTPError as e:
+            msg = e.read().decode('utf-8', 'ignore')[:300]
+            if e.code == 404 and method == 'GET':
+                return None
+            raise RuntimeError(f'GitHub {e.code}: {msg}') from None
+
+    def commit(self, files, delete, message):
+        for attempt in range(3):
+            ref = self.call('GET', '/git/ref/heads/main')
+            head = ref['object']['sha']
+            base_tree = self.call('GET', f'/git/commits/{head}')['tree']['sha']
+            tree = []
+            for path, content in files.items():
+                blob = self.call('POST', '/git/blobs', {
+                    'content': base64.b64encode(content).decode('ascii'), 'encoding': 'base64'})
+                tree.append({'path': path, 'mode': '100644', 'type': 'blob', 'sha': blob['sha']})
+            for path in delete:
+                tree.append({'path': path, 'mode': '100644', 'type': 'blob', 'sha': None})
+            t = self.call('POST', '/git/trees', {'base_tree': base_tree, 'tree': tree})
+            c = self.call('POST', '/git/commits', {'message': message, 'tree': t['sha'], 'parents': [head]})
+            try:
+                self.call('PATCH', '/git/refs/heads/main', {'sha': c['sha']})
+                return c['sha']
+            except RuntimeError as e:
+                if attempt == 2:
+                    raise
+                log(f'  저장소가 그 사이 바뀌어 다시 올림 ({e})')
+                time.sleep(3)
+
+
+def upload(conf, today, payload):
+    gh = GitHub(conf['github_token'].strip(), conf.get('repo') or 'ggamdy0203/booland-calculator-dev')
+    listing = gh.call('GET', '/contents/data/gyeongmae') or []
+    dates = sorted({x['name'][:8] for x in listing if re.match(r'^\d{8}\.json$', x['name'])} | {today}, reverse=True)
+    keep, drop = dates[:KEEP_FILES], dates[KEEP_FILES:]
+    old_idx = gh.call('GET', '/contents/data/gyeongmae/index.json')
+    meta = {}
+    if old_idx and old_idx.get('content'):
+        try:
+            for f in json.loads(base64.b64decode(old_idx['content']).decode('utf-8')).get('files', []):
+                meta[f['date']] = f
+        except ValueError:
+            pass
+    meta[today] = {'date': today, 'count': payload['count'], 'source': 'court'}
+    index = {'files': [meta.get(d, {'date': d, 'count': 0, 'source': 'court'}) for d in keep]}
+    files = {
+        f'data/gyeongmae/{today}.json': json.dumps(payload, ensure_ascii=False, separators=(',', ':')).encode('utf-8'),
+        'data/gyeongmae/index.json': json.dumps(index, ensure_ascii=False, indent=1).encode('utf-8'),
+    }
+    sha = gh.commit(files, [f'data/gyeongmae/{d}.json' for d in drop],
+                    f'경매 물건 자동 수집 {today[:4]}-{today[4:6]}-{today[6:]} ({payload["count"]}건)')
+    log(f'GitHub 올리기 완료 ({sha[:7]}) — 사이트 반영까지 1~2분')
+
+
+def load_conf():
+    try:
+        return json.load(open(CONF_PATH, encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+
+
+def main():
+    local_only = '--local' in sys.argv
+    conf = load_conf()
+    if not local_only and not conf.get('github_token'):
+        log('설정.json 에 github_token 이 없습니다 → 설치.bat 을 먼저 실행해 주세요. (이번엔 수집만 합니다)')
+        local_only = True
+    t0 = time.time()
+    raw = fetch_all()
+    items = build(raw)
+    today = datetime.now(KST).strftime('%Y%m%d')
+    payload = {'date': today, 'source': 'court', 'fetched_at': datetime.now(KST).isoformat(timespec='seconds'),
+               'count': len(items), 'items': items}
+    os.makedirs(OUT_DIR, exist_ok=True)
+    out_path = os.path.join(OUT_DIR, f'{today}.json')
+    with open(out_path, 'w', encoding='utf-8') as f:
+        json.dump(payload, f, ensure_ascii=False, separators=(',', ':'))
+    nogeo = sum(1 for r in items if r['lat'] is None)
+    log(f'물건 {len(items)}건 정리 (위치 없음 {nogeo}건) → {out_path}')
+    if not local_only:
+        upload(conf, today, payload)
+    log(f'끝 ({int(time.time() - t0)}초)')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception as e:  # noqa: BLE001
+        log(f'오류: {e}')
+        sys.exit(1)

@@ -1,2 +1,8 @@
 __pycache__/
 *.pyc
+
+# 경매 수집기 (PC 전용 파일)
+scripts/gyeongmae/설정.json
+scripts/gyeongmae/geocache.json
+scripts/gyeongmae/결과/
+scripts/gyeongmae/수집기록.txt
