@@ -376,6 +376,29 @@ def kakao_geocode(items):
 SQM = re.compile(r'([\d,]+(?:\.\d+)?)\s*㎡')
 
 
+# 비고 문장에 단어가 있어도 「말소동의서 제출」「실효」「없음」처럼 해소됐다는 내용이면 '(해소 언급)' 으로 약하게 표시
+RESOLVED = re.compile(r'말소\s*동의|말소될|말소\s*예정|실효|소멸|해당\s*없|종료하였|종료됨|없음|아님')
+RISKY = re.compile(r'배당요구\s*(를\s*)?(하지\s*않|없|안\s*함|안함)|인수|대항력\s*(이\s*)?있')
+
+
+def special_tags(bigo):
+    flat = bigo.replace(' ', '')
+    # 문장 나누기: 줄바꿈, ①② / - / 1. 같은 글머리, '~다. ~음. ~함.' 끝 (날짜 '2014. 2. 21.' 은 안 나눔)
+    sents = [x for x in re.split(r'\n|(?<=[다음함됨임요])\.\s+|\s(?=[①-⑩])|\s(?=-\s)', bigo) if x.strip()]
+    tags = []
+    for w in SPECIAL:
+        if w not in flat:
+            continue
+        hit = [x for x in sents if w in x.replace(' ', '')]
+        if w in ('지분', '일괄', '농지취득', '맹지', '재매각', '공유자우선매수') or not hit:
+            tags.append(w)
+        elif all(RESOLVED.search(x) and not RISKY.search(x) for x in hit):
+            tags.append(w + '(해소 언급)')
+        else:
+            tags.append(w)
+    return tags
+
+
 def sqm_sum(text):
     tot = 0.0
     for m in SQM.finditer(text or ''):
@@ -427,7 +450,9 @@ def build(raw):
         if len(lots) > 1:
             nm += f' 외 {len(lots) - 1}필지'
         bigo = re.sub(r'\s+', ' ', ' '.join(dict.fromkeys(r.get('mulBigo') or '' for r in rs))).strip()
-        ap, mn = num(f.get('gamevalAmt')), num(f.get('minmaePrice'))
+        # 최저가 = 다가오는 매각기일의 최저매각가격 (notifyMinmaePrice1). minmaePrice 는 직전 회차 값이라 유찰 뒤엔 높게 나옴
+        ap = num(f.get('gamevalAmt'))
+        mn = num(f.get('notifyMinmaePrice1')) or num(f.get('minmaePrice'))
         gd = f.get('maeGiil') or ''
         hh = f.get('maeHh1') or ''
         it = {
@@ -441,7 +466,7 @@ def build(raw):
             'plc': f.get('maePlace', ''), 'ba': ba, 'la': la,
             'sh': 'Y' if '지분' in bigo else '', 'bt': 'Y' if '일괄' in bigo else '',
             # 비고 원문은 사람 이름(임차인 등)이 섞일 수 있어 공개 자료에는 넣지 않고, 특수조건 단어만 표시
-            'sp': [w for w in SPECIAL if w in bigo.replace(' ', '')],
+            'sp': special_tags(bigo),
             'ds': re.sub(r'<br\s*/?>', ', ', ' '.join(filter(None, [f.get('dupSaNo'), f.get('byungSaNo')]))),
             'lat': None, 'lon': None,
         }
@@ -641,20 +666,28 @@ def main():
         today = datetime.now(KST).strftime('%Y%m%d')
         payload = {'date': today, 'source': 'court', 'fetched_at': datetime.now(KST).isoformat(timespec='seconds'),
                    'count': len(items), 'items': items}
+    out_path = os.path.join(OUT_DIR, f'{today}.json')
+
+    def save_and_upload():
+        have = mark_photos(items)
+        with open(out_path, 'w', encoding='utf-8') as f:
+            json.dump(payload, f, ensure_ascii=False, separators=(',', ':'))
+        nogeo = sum(1 for r in items if r['lat'] is None)
+        log(f'물건 {len(items)}건 정리 (위치 없음 {nogeo}건, 대표사진 {sum(1 for r in items if r.get("ph"))}건) → {out_path}')
+        if not local_only:
+            upload(conf, today, payload, have)
+
+    if '--photos' not in sys.argv:
+        save_and_upload()                       # 목록부터 바로 사이트에 반영
     if '--no-photos' not in sys.argv:
+        before = len(os.listdir(PHOTO_DIR)) if os.path.isdir(PHOTO_DIR) else 0
         try:
             collect_photos(items)
         except Exception as e:  # noqa: BLE001
-            log(f'대표사진 받기 중 오류({e}) — 목록은 그대로 올립니다')
-    have = mark_photos(items)
-    log(f'대표사진 있는 물건 {sum(1 for r in items if r.get("ph"))}건')
-    out_path = os.path.join(OUT_DIR, f'{today}.json')
-    with open(out_path, 'w', encoding='utf-8') as f:
-        json.dump(payload, f, ensure_ascii=False, separators=(',', ':'))
-    nogeo = sum(1 for r in items if r['lat'] is None)
-    log(f'물건 {len(items)}건 정리 (위치 없음 {nogeo}건) → {out_path}')
-    if not local_only:
-        upload(conf, today, payload, have)
+            log(f'대표사진 받기 중 오류({e})')
+        after = len(os.listdir(PHOTO_DIR)) if os.path.isdir(PHOTO_DIR) else 0
+        if after != before or '--photos' in sys.argv:
+            save_and_upload()                   # 새로 받은 사진 반영
     log(f'끝 ({int(time.time() - t0)}초)')
 
 

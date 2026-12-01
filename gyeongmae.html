@@ -258,13 +258,34 @@ map.addLayer(cluster);
 const markers = new Map();
 map.on('moveend', () => { if (mapOnly) applyFilters(false); });
 
-const hardSp = r => (r.sp || []).filter(t => !SOFT_SP.has(t));
+const isSoft = t => SOFT_SP.has(t) || t.includes('(해소');
+const hardSp = r => (r.sp || []).filter(t => !isSoft(t));
 function pinIcon(r) {
   const c = hardSp(r).length ? '#dc2626' : (r.rt != null && r.rt <= 50) ? '#f59e0b' : '#1a56db';
   return L.divIcon({ className:'', iconSize:[22,30], iconAnchor:[11,30], popupAnchor:[0,-26],
     html:`<svg width="22" height="30" viewBox="0 0 22 30"><path d="M11 0C5 0 0 5 0 11c0 8 11 19 11 19s11-11 11-19C22 5 17 0 11 0z" fill="${c}"/><circle cx="11" cy="11" r="4.2" fill="white"/></svg>` });
 }
-const spHtml = r => (r.sp || []).map(t => `<span class="sp ${SOFT_SP.has(t) ? 'soft' : ''}">${esc(t)}</span>`).join('');
+// 특수조건 = 법원 「비고」(매각물건명세서 요약)에 그 단어가 들어 있다는 표시. 실제 인수 여부는 매각물건명세서로 꼭 확인
+const TAG_HELP = {
+  '선순위': '비고에 「선순위」(최선순위 전세권·가처분·지상권·임차인 등)가 언급됨 — 낙찰자가 떠안을 수 있는 권리인지 매각물건명세서 확인',
+  '대항력': '비고에 대항력 있는 임차인 관련 내용 — 보증금을 낙찰자가 인수할 수 있음',
+  '유치권': '유치권 신고·주장이 있음 — 성립하면 낙찰자가 공사대금 등을 떠안을 수 있음',
+  '법정지상권': '법정지상권 성립 여지 — 토지만 낙찰받아도 건물을 못 없앨 수 있음',
+  '분묘기지권': '분묘(묘지) 소재·분묘기지권 성립 여지',
+  '위반건축물': '건축물대장상 위반건축물 — 이행강제금·대출 제한 가능',
+  '대지권미등기': '대지권이 등기되지 않음 — 대지 지분 취득 여부 확인 필요',
+  '대지권없음': '대지권 없음 — 건물만 매각',
+  '토지별도등기': '토지에 별도 등기(근저당 등)가 있음 — 인수 여부 확인',
+  '임차권등기': '임차권등기 있음 — 임차인 보증금 관련 확인',
+  '지분': '지분(일부)만 매각',
+  '일괄': '여러 목록을 한꺼번에 매각',
+  '맹지': '지적도상 도로에 접하지 않은 땅',
+  '농지취득': '농지취득자격증명 필요 (미제출 시 보증금 몰수 가능)',
+  '재매각': '이전 낙찰자가 대금을 못 내 다시 매각 (보증금 20~30%일 수 있음)',
+  '공유자우선매수': '공유자가 우선매수를 신청할 수 있음',
+};
+const spTitle = t => { const base = t.replace(/\(해소 언급\)$/, ''); return (TAG_HELP[base] || '법원 비고에 언급된 특수조건') + (t.includes('(해소') ? ' · 비고에 말소동의·실효·소멸·종료 등 해소됐다는 내용도 함께 있음' : '') + ' (출처: 법원 비고, 매각물건명세서로 확인 필요)'; };
+const spHtml = r => (r.sp || []).map(t => `<span class="sp ${isSoft(t) ? 'soft' : ''}" title="${esc(spTitle(t))}">${esc(t)}</span>`).join('');
 
 function popupHtml(r) {
   const rate = r.rt != null ? ` (${r.rt}%)` : '';
