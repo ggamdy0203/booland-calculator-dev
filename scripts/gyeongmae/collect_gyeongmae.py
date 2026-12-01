@@ -65,6 +65,10 @@ def log(msg):
 
 
 # ── 법원경매정보 접속 ──────────────────────────────────────────
+class Blocked(Exception):
+    pass
+
+
 class Court:
     def __init__(self):
         self.jar = http.cookiejar.CookieJar()
@@ -72,11 +76,18 @@ class Court:
         self.referer = BASE + '/pgj/index.on?w2xPath=/pgj/ui/pgj100/PGJ151F00.xml'
 
     def open_site(self):
-        req = urllib.request.Request(self.referer, headers={'User-Agent': UA})
-        with self.op.open(req, timeout=30) as r:
-            html = r.read().decode('utf-8', 'ignore')
-        if '시스템 작업' in html or '시스템안내' in html[:2000]:
-            raise RuntimeError('법원경매정보가 접속을 막았거나 점검 중입니다 (해외 IP·VPN이면 꺼 주세요).')
+        """첫 화면을 한 번 열어 쿠키를 받아 둠 (실패해도 검색은 쿠키 없이 되므로 계속 진행)"""
+        req = urllib.request.Request(self.referer, headers={
+            'User-Agent': UA, 'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            'Accept-Language': 'ko-KR,ko;q=0.9'})
+        try:
+            with self.op.open(req, timeout=30) as r:
+                html = r.read().decode('utf-8', 'ignore')
+        except Exception as e:  # noqa: BLE001
+            log(f'  첫 화면 열기 실패({e}) — 그냥 검색을 시도합니다')
+            return
+        if '시스템 작업' in html[:5000] or '<title>시스템안내' in html[:3000]:
+            raise RuntimeError('법원경매정보가 점검 중이거나 접속을 막았습니다 (VPN을 쓰고 있다면 꺼 주세요).')
 
     def search(self, page, start, end):
         body = {
@@ -103,15 +114,25 @@ class Court:
             try:
                 req = urllib.request.Request(SEARCH_URL, data=data, method='POST', headers={
                     'User-Agent': UA, 'Content-Type': 'application/json;charset=UTF-8',
-                    'Accept': 'application/json', 'Origin': BASE, 'Referer': self.referer,
+                    'Accept': 'application/json', 'Accept-Language': 'ko-KR,ko;q=0.9',
+                    'Origin': BASE, 'Referer': self.referer, 'X-Requested-With': 'XMLHttpRequest',
                     'submissionid': 'mf_wfm_mainFrame_sbm_selectGdsDtlSrch', 'SC-Userid': 'SYSTEM'})
                 with self.op.open(req, timeout=60) as r:
                     j = json.loads(r.read().decode('utf-8'))
                 d = j.get('data') or {}
+                if d.get('ipcheck') is False or '차단' in (j.get('message') or ''):
+                    raise Blocked(f"법원경매정보가 요청을 막았습니다: {j.get('message')}")
                 return d.get('dma_pageInfo') or {}, d.get('dlt_srchResult') or []
+            except Blocked:
+                raise
             except Exception as e:  # noqa: BLE001
+                if isinstance(e, urllib.error.HTTPError):
+                    try:
+                        e = f'{e} / {e.read().decode("utf-8", "ignore")[:200]}'
+                    except Exception:  # noqa: BLE001
+                        pass
                 if i == 3:
-                    raise
+                    raise RuntimeError(f'{page}쪽 검색 실패: {e}') from None
                 log(f'  {page}쪽 다시 시도 ({e})')
                 time.sleep(5 * (i + 1))
 
