@@ -148,7 +148,7 @@ class Court:
 
 
 def court_detail(court, cs, bo, ms):
-    """물건 상세정보 (사진 포함) — 사진 목록만 돌려줌"""
+    """물건 상세정보 (사진 + 매각물건명세서 요약)"""
     body = {'dma_srchGdsDtlSrch': {'csNo': cs, 'cortOfcCd': bo, 'dspslGdsSeq': str(ms), 'pgmId': 'PGJ151F01'}}
     req = urllib.request.Request(DETAIL_URL, data=json.dumps(body).encode('utf-8'), method='POST', headers={
         'User-Agent': UA, 'Content-Type': 'application/json;charset=UTF-8', 'Accept': 'application/json',
@@ -160,7 +160,54 @@ def court_detail(court, cs, bo, ms):
     d = j.get('data') or {}
     if d.get('ipcheck') is False or '차단' in (j.get('message') or ''):
         raise Blocked(f"법원경매정보가 요청을 막았습니다: {j.get('message')}")
-    return (d.get('dma_result') or {}).get('csPicLst') or []
+    return d.get('dma_result') or {}
+
+
+RIGHTS_PATH = os.path.join(HERE, 'rights.json')     # 매각물건명세서 요약 (사건별)
+NOT_ANY = re.compile(r'^\s*(해당\s*사항\s*없음|해당\s*없음|없음|-)?\s*$')
+
+
+def rights_from_detail(res):
+    """매각물건명세서 요약에서 인수 권리·말소기준권리 뽑기 (이름 등 원문은 저장하지 않음)"""
+    g = res.get('dspslGdsDxdyInfo') or {}
+    ins = (g.get('ndstrcRghCtt') or '').strip()        # 매각으로 소멸되지 않고 매수인이 인수하는 권리
+    sup = (g.get('sprfcExstcDts') or '').strip()       # 매각에 따라 설정된 것으로 보는 지상권 (법정지상권)
+    rmk = ' '.join(dict.fromkeys(x for x in ((g.get('gdsSpcfcRmk') or '').strip(), (g.get('dspslGdsRmk') or '').strip()) if x))
+    ma = re.sub(r'\s+', ' ', (g.get('tprtyRnkHypthcStngDts') or '')).strip()   # 최선순위 설정 (말소기준권리)
+    tags = []
+    if ins and not NOT_ANY.match(ins):
+        found = False
+        for w, t in (('임차권', '임차권등기 인수'), ('전세권', '전세권 인수'), ('가처분', '가처분 인수'),
+                     ('가등기', '가등기 인수'), ('지상권', '지상권 인수'), ('지역권', '지역권 인수')):
+            if w in ins:
+                tags.append(t); found = True
+        if '대항' in ins:
+            tags.append('대항력')
+        if not found:
+            tags.append('인수권리')
+    if sup and not NOT_ANY.match(sup):
+        tags.append('법정지상권')
+    if rmk:
+        found = special_tags(rmk)
+        if ('주택도시보증공사' in rmk or 'HUG' in rmk.upper()) and re.search(r'대항력\S{0,3}\s*포기', rmk):
+            # HUG(주택도시보증공사)가 대항력 포기·임차권등기 말소 확약 → 인수 위험이 사라진 경우
+            tags.append('HUG 대항력포기')
+            found = [t + '(해소 언급)' if t in ('대항력', '임차권등기') else t for t in found]
+            found = [t for t in found if t != '대항력(해소 언급)']
+        elif '주택도시보증공사' in rmk or 'HUG' in rmk.upper():
+            tags.append('HUG')
+        tags += [t for t in found if t not in tags]
+    if re.search(r'대항할\s*수\s*있', ins + ' ' + rmk) and 'HUG 대항력포기' not in tags and '대항력' not in tags:
+        tags.append('대항력')
+    # 같은 뜻 겹침 정리 ('임차권등기 인수' 가 있으면 '임차권등기' 는 뺌)
+    if '임차권등기 인수' in tags:
+        tags = [t for t in tags if not t.startswith('임차권등기') or t == '임차권등기 인수']
+    amt = None
+    m = re.search(r'보증금\s*(?:\D{0,6})?([\d,]{6,})\s*원', ins)
+    if m:
+        amt = num(m.group(1).replace(',', ''))
+    return {'t': datetime.now(KST).strftime('%Y%m%d'), 'w': g.get('gdsSpcfcWrtYmd') or '',
+            'ma': ma[:40], 'tags': list(dict.fromkeys(tags)), 'amt': amt}
 
 
 def ensure_pillow():
@@ -202,76 +249,114 @@ def case_key(it):
 
 
 def collect_photos(items):
-    """대표사진이 아직 없는 사건만 받기 (부산 → 매각기일 빠른 순)"""
-    if not ensure_pillow():
-        return
+    """상세정보 받기: 대표사진이 없는 사건 + 명세서 요약이 없거나 오래된 사건 (부산 → 매각기일 빠른 순)"""
+    pil = ensure_pillow()
     os.makedirs(PHOTO_DIR, exist_ok=True)
     have = {f[:-4] for f in os.listdir(PHOTO_DIR) if f.endswith('.jpg')}
     try:
         nophoto = json.load(open(NOPHOTO_PATH, encoding='utf-8'))
     except (OSError, ValueError):
         nophoto = {}
-    recheck = (datetime.now(KST) - timedelta(days=14)).strftime('%Y%m%d')
+    try:
+        rights = json.load(open(RIGHTS_PATH, encoding='utf-8'))
+    except (OSError, ValueError):
+        rights = {}
+    now = datetime.now(KST)
+    recheck = (now - timedelta(days=14)).strftime('%Y%m%d')
+    stale = (now - timedelta(days=21)).strftime('%Y%m%d')
+    soon = (now + timedelta(days=21)).strftime('%Y-%m-%d')
     cases = {}
     for it in sorted(items, key=lambda r: (r['sd'] != '부산광역시', r['dt'] or '9999')):
         k = case_key(it)
-        if k in have or k in cases or nophoto.get(k, '0') >= recheck:
+        if k in cases:
             continue
-        bo, _, ms = it['id'].split('-')
-        cases[k] = (re.sub(r'\(\d+\)$', '', it['cs']), bo, ms)
-    log(f'대표사진: 이미 있음 {len(have)}건, 새로 받을 사건 {len(cases)}건 (이번엔 최대 {PHOTO_BUDGET}분)')
+        need_pic = pil and k not in have and nophoto.get(k, '0') < recheck
+        rr = rights.get(k)
+        need_rt = rr is None or (rr.get('t', '0') < stale and (it['dt'] or '9999') <= soon)
+        if need_pic or need_rt:
+            bo, _, ms = it['id'].split('-')
+            cases[k] = (re.sub(r'\(\d+\)$', '', it['cs']), bo, ms, need_pic)
+    log(f'상세정보(사진·명세서): 사진 {len(have)}건·명세서 {len(rights)}건 있음, 이번에 볼 사건 {len(cases)}건 (최대 {PHOTO_BUDGET}분)')
     if not cases:
         return
     court = Court()
     court.open_site()
     t0, got, none, errs = time.time(), 0, 0, 0
-    for n, (k, (cs, bo, ms)) in enumerate(cases.items(), 1):
+    for n, (k, (cs, bo, ms, need_pic)) in enumerate(cases.items(), 1):
         if time.time() - t0 > PHOTO_BUDGET * 60:
             log(f'  시간 한도 → 남은 {len(cases) - n + 1}건은 다음 실행 때')
             break
         try:
-            pics = court_detail(court, cs, bo, ms)
+            res = court_detail(court, cs, bo, ms)
             errs = 0
         except Blocked as e:
-            log(f'  {e} → 사진 받기 중단')
+            log(f'  {e} → 상세정보 받기 중단')
             break
         except Exception as e:  # noqa: BLE001
             errs += 1
             if errs >= 5:
-                log(f'  오류가 계속되어 사진 받기 중단 ({e})')
+                log(f'  오류가 계속되어 상세정보 받기 중단 ({e})')
                 break
             time.sleep(10)
             continue
-        pick = None
-        for code in ('000241', '000245'):           # 전경도 → 관련사진
-            c = [p for p in pics if p.get('cortAuctnPicDvsCd') == code and p.get('picFile')]
-            if c:
-                pick = sorted(c, key=lambda p: num(p.get('cortAuctnPicSeq')) or 0)[0]
-                break
-        if pick:
-            try:
-                with open(os.path.join(PHOTO_DIR, k + '.jpg'), 'wb') as f:
-                    f.write(shrink(pick['picFile']))
-                got += 1
-            except Exception:  # noqa: BLE001
+        try:
+            rights[k] = rights_from_detail(res)
+        except Exception:  # noqa: BLE001
+            pass
+        if need_pic:
+            pics = res.get('csPicLst') or []
+            pick = None
+            for code in ('000241', '000245'):           # 전경도 → 관련사진
+                c = [p for p in pics if p.get('cortAuctnPicDvsCd') == code and p.get('picFile')]
+                if c:
+                    pick = sorted(c, key=lambda p: num(p.get('cortAuctnPicSeq')) or 0)[0]
+                    break
+            if pick:
+                try:
+                    with open(os.path.join(PHOTO_DIR, k + '.jpg'), 'wb') as f:
+                        f.write(shrink(pick['picFile']))
+                    got += 1
+                except Exception:  # noqa: BLE001
+                    none += 1
+            else:
+                nophoto[k] = now.strftime('%Y%m%d')
                 none += 1
-        else:
-            nophoto[k] = datetime.now(KST).strftime('%Y%m%d')
-            none += 1
         if n % 100 == 0:
-            log(f'  사진 {n}/{len(cases)}건 확인 (받음 {got}, 사진 없음 {none})')
+            log(f'  상세 {n}/{len(cases)}건 확인 (사진 받음 {got}, 사진 없음 {none})')
             json.dump(nophoto, open(NOPHOTO_PATH, 'w', encoding='utf-8'))
+            json.dump(rights, open(RIGHTS_PATH, 'w', encoding='utf-8'), ensure_ascii=False)
         time.sleep(PHOTO_DELAY)
     json.dump(nophoto, open(NOPHOTO_PATH, 'w', encoding='utf-8'))
-    log(f'대표사진 {got}건 새로 받음 (사진 없음 {none}건)')
+    json.dump(rights, open(RIGHTS_PATH, 'w', encoding='utf-8'), ensure_ascii=False)
+    log(f'상세정보 {n}건 확인 — 대표사진 {got}건 새로 받음 (사진 없음 {none}건), 명세서 요약 {len(rights)}건')
 
 
 def mark_photos(items):
+    """대표사진 표시 + 명세서 요약(인수 권리 표시·말소기준권리·인수 보증금)을 물건에 합침"""
     have = {f[:-4] for f in os.listdir(PHOTO_DIR) if f.endswith('.jpg')} if os.path.isdir(PHOTO_DIR) else set()
+    try:
+        rights = json.load(open(RIGHTS_PATH, encoding='utf-8'))
+    except (OSError, ValueError):
+        rights = {}
     for it in items:
         it.pop('ph', None)
-        if case_key(it) in have:
+        k = case_key(it)
+        if k in have:
             it['ph'] = 1
+        rr = rights.get(k)
+        if rr:
+            base = [t for t in it.get('sp0', it.get('sp', []))]
+            it['sp0'] = base
+            tags = list(dict.fromkeys(base + rr.get('tags', [])))
+            # 명세서에서 '해소'로 나온 단어는 비고 쪽 '(해소 언급)' 표시와 겹치지 않게 정리
+            tags = [t for t in tags if not (t.endswith('(해소 언급)') and t.replace('(해소 언급)', '') in tags)]
+            if tags:
+                it['sp'] = tags
+            if rr.get('ma'):
+                it['ma'] = rr['ma']
+            if rr.get('amt'):
+                it['ia'] = rr['amt']
+            it['rv'] = 1                                   # 명세서 확인함
     return have
 
 
