@@ -36,8 +36,7 @@ if exist "설정.json" (
   echo [2/4] 설정.json 이 이미 있어 그대로 씁니다. ^(토큰을 바꾸려면 토큰바꾸기.bat 실행^)
 ) else (
   echo.
-  echo [2/4] GitHub 토큰을 붙여 넣고 Enter 를 누르세요.
-  echo       ^(만드는 방법은 사용법.txt 참고 - 붙여 넣어도 화면에는 보이지 않습니다^)
+  echo [2/4] GitHub 토큰을 GitHub 화면에서 복사 버튼으로 복사해 두세요. ^(만드는 방법은 사용법.txt^)
   "!PY!" "%~dp0collect_gyeongmae.py" --set-token
 )
 

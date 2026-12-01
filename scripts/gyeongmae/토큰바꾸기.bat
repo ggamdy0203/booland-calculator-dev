@@ -10,7 +10,7 @@ for %%C in (py python) do (
   )
 )
 if not defined PY ( echo 파이썬을 찾지 못했습니다. 설치.bat 을 먼저 실행해 주세요. & pause & exit /b 1 )
-echo 새 GitHub 토큰을 붙여 넣고 Enter 를 누르세요. ^(붙여 넣어도 화면에는 보이지 않습니다^)
+echo 새 GitHub 토큰을 GitHub 화면에서 복사 버튼으로 복사해 두세요.
 "!PY!" "%~dp0collect_gyeongmae.py" --set-token
 echo 이제 지금수집.bat 으로 수집해 보세요.
 pause
