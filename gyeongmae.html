@@ -260,7 +260,7 @@ const markers = new Map();
 map.on('moveend', () => { if (mapOnly) applyFilters(false); });
 
 const isSoft = t => SOFT_SP.has(t) || t.includes('(해소');
-const hardSp = r => (r.sp || []).filter(t => !isSoft(t));
+const hardSp = r => spList(r).filter(t => !isSoft(t));
 function pinIcon(r) {
   const c = hardSp(r).length ? '#dc2626' : (r.rt != null && r.rt <= 50) ? '#f59e0b' : '#1a56db';
   return L.divIcon({ className:'', iconSize:[22,30], iconAnchor:[11,30], popupAnchor:[0,-26],
@@ -297,7 +297,8 @@ const TAG_HELP = {
 const spTitle = t => { const base = t.replace(/\(해소 언급\)$/, ''); return (TAG_HELP[base] || '법원 비고에 언급된 특수조건') + (t.includes('(해소') ? ' · 말소동의·실효·소멸·포기 등 해소됐다는 내용도 함께 있음' : '') + ' (출처: 법원경매정보 매각물건명세서 요약·비고 — 입찰 전 원문 확인)'; };
 const SP_ORDER = ['임차권등기 인수','전세권 인수','가처분 인수','가등기 인수','지상권 인수','지역권 인수','인수권리','대항력','유치권','법정지상권','선순위','임차권등기','HUG','토지별도등기','대지권미등기','대지권없음','위반건축물','분묘기지권','맹지','지분'];
 const spRank = t => { const i = SP_ORDER.indexOf(t); return isSoft(t) ? 100 : i < 0 ? 50 : i; };
-const spHtml = r => [...(r.sp || [])].sort((a, b) => spRank(a) - spRank(b)).map(t => `<span class="sp ${isSoft(t) ? 'soft' : ''}" title="${esc(spTitle(t))}">${esc(t)}</span>`).join('');
+const spList = r => { const a = r.sp || []; return a.includes('HUG 대항력포기') ? a.filter(t => t !== '대항력' && t !== '임차권등기') : a; };
+const spHtml = r => [...spList(r)].sort((a, b) => spRank(a) - spRank(b)).map(t => `<span class="sp ${isSoft(t) ? 'soft' : ''}" title="${esc(spTitle(t))}">${esc(t)}</span>`).join('');
 
 function popupHtml(r) {
   const day = r.dt ? `${r.dt.slice(5).replace('-', '.')}(${dayOf(r.dt)}) ${r.tm || ''}` : '-';

@@ -348,6 +348,8 @@ def mark_photos(items):
         if rr:
             base = [t for t in it.get('sp0', it.get('sp', []))]
             it['sp0'] = base
+            if 'HUG 대항력포기' in rr.get('tags', []):      # HUG 확약으로 해소된 건 비고 쪽 대항력·임차권등기 표시를 뺌
+                base = [t for t in base if t not in ('대항력', '임차권등기')]
             tags = list(dict.fromkeys(base + rr.get('tags', [])))
             # 명세서에서 '해소'로 나온 단어는 비고 쪽 '(해소 언급)' 표시와 겹치지 않게 정리
             tags = [t for t in tags if not (t.endswith('(해소 언급)') and t.replace('(해소 언급)', '') in tags)]
