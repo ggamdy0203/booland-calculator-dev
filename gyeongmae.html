@@ -175,7 +175,7 @@ const won = v => (v == null || v === '') ? '-' : Number(v).toLocaleString('ko-KR
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const WEEK = ['일','월','화','수','목','금','토'];
 const dayOf = d => { const t = new Date(d + 'T00:00:00'); return isNaN(t) ? '' : WEEK[t.getDay()]; };
-const SD_ALIAS = { '강원도':'강원특별자치도', '전라북도':'전북특별자치도' };   // 옛 시도 이름 통일
+const SD_ALIAS = { '강원도':'강원특별자치도', '전라북도':'전북특별자치도', '서울':'서울특별시', '강릉시':'강원특별자치도', '창원시':'경상남도', '포항시':'경상북도' };   // 옛 시도 이름 통일
 const SOFT_SP = new Set(['일괄', '농지취득', '재매각', '공유자우선매수']);   // 주의 정도가 낮은 표시
 
 let ALL = [], VIEW = [], shown = PAGE, sortKey = 'dt', sortDir = 1, selId = null, mapOnly = false, preset = new Set();
