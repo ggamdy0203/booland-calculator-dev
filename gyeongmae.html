@@ -196,7 +196,9 @@ let tileErr = 0;
 vBase.on('tileerror', () => { if (++tileErr === 8 && map.hasLayer(vBase)) { map.removeLayer(vBase); osm.addTo(map); } });
 vBase.addTo(map);
 L.control.layers({ '일반지도':vBase, '항공사진':L.layerGroup([vSat, vHyb]), 'OpenStreetMap':osm }, null, { position:'bottomleft' }).addTo(map);
-const cluster = L.markerClusterGroup({ chunkedLoading:true, maxClusterRadius:48, spiderfyOnMaxZoom:true, showCoverageOnHover:false });
+// 필터를 바꿀 때마다 묶음 레이어를 새로 만듦 (이전 레이어에 아직 덜 그려진 핀이 섞여 들어오지 않도록)
+const newCluster = () => L.markerClusterGroup({ chunkedLoading:true, maxClusterRadius:48, spiderfyOnMaxZoom:true, showCoverageOnHover:false });
+let cluster = newCluster();
 map.addLayer(cluster);
 const markers = new Map();
 map.on('moveend', () => { if (mapOnly) applyFilters(false); });
@@ -236,7 +238,7 @@ function popupHtml(r) {
 }
 
 function drawMarkers() {
-  cluster.clearLayers(); markers.clear();
+  map.removeLayer(cluster); cluster = newCluster(); map.addLayer(cluster); markers.clear();
   const list = [];
   for (const r of PRE_BOUNDS) {
     if (r.lat == null || r.lon == null) continue;
