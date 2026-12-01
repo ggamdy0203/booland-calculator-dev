@@ -408,7 +408,35 @@ def load_conf():
         return {}
 
 
+def set_token():
+    """토큰 입력 (화면에 보이지 않음) → 설정.json 저장"""
+    import getpass
+    for _ in range(3):
+        t = getpass.getpass('토큰 (붙여 넣어도 안 보이는 게 정상입니다): ').strip()
+        if re.match(r'^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$', t):
+            conf = load_conf()
+            conf.update({'github_token': t, 'repo': conf.get('repo') or 'ggamdy0203/booland-calculator-dev'})
+            with open(CONF_PATH, 'w', encoding='utf-8') as f:
+                json.dump(conf, f, ensure_ascii=False, indent=1)
+            # 토큰이 실제로 쓸 수 있는지 확인
+            try:
+                info = GitHub(t, conf['repo']).call('GET', '')
+                if info and (info.get('permissions') or {}).get('push'):
+                    print(f'저장했습니다. 토큰 확인 완료 (…{t[-4:]}, 쓰기 권한 있음)')
+                elif info:
+                    print('저장했습니다. 그런데 이 토큰에 쓰기 권한이 없습니다 → Contents 를 Read and write 로 만들었는지 확인해 주세요.')
+                else:
+                    print('저장했습니다. 그런데 저장소를 찾지 못했습니다 → 토큰 만들 때 booland-calculator-dev 를 선택했는지 확인해 주세요.')
+            except Exception as e:  # noqa: BLE001
+                print(f'저장은 했지만 GitHub 확인에 실패했습니다: {e}')
+            return True
+        print(f'토큰 모양이 아닙니다 (글자 수 {len(t)}). github_pat_ 로 시작하는 글자를 다시 붙여 넣어 주세요.')
+    return False
+
+
 def main():
+    if '--set-token' in sys.argv:
+        sys.exit(0 if set_token() else 1)
     local_only = '--local' in sys.argv
     conf = load_conf()
     if not local_only and not conf.get('github_token'):

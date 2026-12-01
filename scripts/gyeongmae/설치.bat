@@ -38,10 +38,7 @@ if exist "설정.json" (
   echo.
   echo [2/4] GitHub 토큰을 붙여 넣고 Enter 를 누르세요.
   echo       ^(만드는 방법은 사용법.txt 참고 - 붙여 넣어도 화면에는 보이지 않습니다^)
-  set "TOKEN="
-  for /f "usebackq delims=" %%T in (`powershell -NoProfile -Command "$s=Read-Host 'Token' -AsSecureString; [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))"`) do set "TOKEN=%%T"
-  "!PY!" -c "import json,sys; json.dump({'github_token':sys.argv[1].strip(),'repo':'ggamdy0203/booland-calculator-dev'}, open('설정.json','w',encoding='utf-8'), ensure_ascii=False, indent=1)" "!TOKEN!"
-  echo       저장했습니다.
+  "!PY!" "%~dp0collect_gyeongmae.py" --set-token
 )
 
 rem ── 3) 매주 월요일 아침 자동 실행 등록 ──
