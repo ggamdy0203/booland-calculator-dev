@@ -536,7 +536,7 @@ class GitHub:
             return {'path': path, 'mode': '100644', 'type': 'blob', 'sha': blob['sha']}
         if len(files) > 20:
             log(f'  파일 {len(files)}개 올리는 중...')
-        with ThreadPoolExecutor(6) as ex:
+        with ThreadPoolExecutor(2) as ex:
             blobs = list(ex.map(mk, files.items()))
         for attempt in range(3):
             ref = self.call('GET', '/git/ref/heads/main')
@@ -557,13 +557,93 @@ class GitHub:
                 time.sleep(3)
 
 
+PHOTO_REPO = os.path.join(HERE, 'photo-repo')     # 사진 올리기용 git 작업 폴더 (사진 폴더만 받아 둠)
+
+
+def find_git():
+    import shutil
+    for g in (shutil.which('git'), r'C:\Program Files\Git\cmd\git.exe', r'C:\Program Files (x86)\Git\cmd\git.exe'):
+        if g and os.path.exists(g):
+            return g
+    log('사진 올리기에 필요한 Git 을 설치합니다... (처음 한 번, 1~3분)')
+    import subprocess
+    try:
+        subprocess.run(['winget', 'install', '-e', '--id', 'Git.Git', '--silent',
+                        '--accept-package-agreements', '--accept-source-agreements'], timeout=900)
+    except Exception as e:  # noqa: BLE001
+        log(f'  Git 설치 실패({e})')
+    for g in (r'C:\Program Files\Git\cmd\git.exe', r'C:\Program Files (x86)\Git\cmd\git.exe'):
+        if os.path.exists(g):
+            return g
+    return None
+
+
+def push_photos(token, repo, active, have):
+    """대표사진은 git 으로 한 번에 올림 (GitHub API 는 파일을 시간당 수백 개까지만 만들 수 있어서)"""
+    import shutil, subprocess
+    git = find_git()
+    if not git:
+        log('Git 이 없어 이번엔 사진을 올리지 못했습니다 (목록은 정상 반영)')
+        return set()
+    url = os.environ.get('PHOTO_GIT_URL') or f'https://x-access-token:{token}@github.com/{repo}.git'
+    hide = lambda t: (t or '').replace(token, '***')
+
+    def run(*args, cwd=PHOTO_REPO, check=True):
+        r = subprocess.run([git, *args], cwd=cwd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=1800)
+        if check and r.returncode:
+            raise RuntimeError(f'git {args[0]} 실패: {hide(r.stderr)[-300:]}')
+        return r
+    if not os.path.isdir(os.path.join(PHOTO_REPO, '.git')):
+        log('사진 저장소 준비 중... (처음 한 번)')
+        shutil.rmtree(PHOTO_REPO, ignore_errors=True)
+        run('clone', '--depth', '1', '--filter=blob:none', '--no-checkout', url, PHOTO_REPO, cwd=HERE)
+        run('sparse-checkout', 'set', 'data/gyeongmae/photos')
+        run('config', 'user.name', 'booland-gyeongmae')
+        run('config', 'user.email', 'booland-gyeongmae@users.noreply.github.com')
+    run('remote', 'set-url', 'origin', url)
+    for attempt in range(3):
+        run('fetch', '--depth', '1', 'origin', 'main')
+        run('reset', '--hard', 'FETCH_HEAD')
+        dst = os.path.join(PHOTO_REPO, 'data', 'gyeongmae', 'photos')
+        os.makedirs(dst, exist_ok=True)
+        remote = {f[:-4] for f in os.listdir(dst) if f.endswith('.jpg')}
+        up = sorted((set(have) & active) - remote)
+        gone = sorted(remote - active)
+        if not up and not gone:
+            return remote
+        for k in up:
+            shutil.copyfile(os.path.join(PHOTO_DIR, k + '.jpg'), os.path.join(dst, k + '.jpg'))
+        for k in gone:
+            os.remove(os.path.join(dst, k + '.jpg'))
+        run('add', '-A', 'data/gyeongmae/photos')
+        run('commit', '-q', '-m', f'경매 대표사진 +{len(up)} -{len(gone)}')
+        r = run('push', '-q', 'origin', 'HEAD:main', check=False)
+        if r.returncode == 0:
+            log(f'대표사진 올리기 완료 (+{len(up)} / 끝난 사건 -{len(gone)})')
+            return (remote | set(up)) - set(gone)
+        log(f'  사진 올리기 재시도 ({hide(r.stderr)[-150:]})')
+        time.sleep(5)
+    raise RuntimeError('사진 올리기 실패 (저장소가 계속 바뀜)')
+
+
 def upload(conf, today, payload, have=()):
-    gh = GitHub(conf['github_token'].strip(), conf.get('repo') or 'ggamdy0203/booland-calculator-dev')
-    # 대표사진: PC에 있는데 저장소에 없는 것은 올리고, 끝난 사건 사진은 지움
-    remote = {f[:-4] for f in gh.list_dir('data/gyeongmae/photos') if f.endswith('.jpg')}
+    token = conf['github_token'].strip()
+    repo = conf.get('repo') or 'ggamdy0203/booland-calculator-dev'
+    gh = GitHub(token, repo)
+    # 1) 대표사진 (git) — 올라간 사진만 목록에 ph 표시
     active = {case_key(it) for it in payload['items']}
-    up = sorted((set(have) & active) - remote)
-    gone = sorted(remote - active)
+    online = set()
+    if have:
+        try:
+            online = push_photos(token, repo, active, have)
+        except Exception as e:  # noqa: BLE001
+            log(f'대표사진 올리기 오류({e}) — 목록은 그대로 올립니다')
+            online = set(gh_photo_names(gh))
+    for it in payload['items']:
+        it.pop('ph', None)
+        if case_key(it) in online:
+            it['ph'] = 1
+    # 2) 목록 JSON (GitHub API, 파일 2개)
     listing = gh.call('GET', '/contents/data/gyeongmae') or []
     dates = sorted({x['name'][:8] for x in listing if re.match(r'^\d{8}\.json$', x['name'])} | {today}, reverse=True)
     keep, drop = dates[:KEEP_FILES], dates[KEEP_FILES:]
@@ -581,12 +661,16 @@ def upload(conf, today, payload, have=()):
         f'data/gyeongmae/{today}.json': json.dumps(payload, ensure_ascii=False, separators=(',', ':')).encode('utf-8'),
         'data/gyeongmae/index.json': json.dumps(index, ensure_ascii=False, indent=1).encode('utf-8'),
     }
-    for k in up:
-        with open(os.path.join(PHOTO_DIR, k + '.jpg'), 'rb') as f:
-            files[f'data/gyeongmae/photos/{k}.jpg'] = f.read()
-    sha = gh.commit(files, [f'data/gyeongmae/{d}.json' for d in drop] + [f'data/gyeongmae/photos/{k}.jpg' for k in gone],
-                    f'경매 물건 자동 수집 {today[:4]}-{today[4:6]}-{today[6:]} ({payload["count"]}건, 사진 +{len(up)} -{len(gone)})')
-    log(f'GitHub 올리기 완료 ({sha[:7]}, 사진 +{len(up)} / 끝난 사건 사진 -{len(gone)}) — 사이트 반영까지 1~2분')
+    sha = gh.commit(files, [f'data/gyeongmae/{d}.json' for d in drop],
+                    f'경매 물건 자동 수집 {today[:4]}-{today[4:6]}-{today[6:]} ({payload["count"]}건, 사진 {len(online)})')
+    log(f'GitHub 올리기 완료 ({sha[:7]}, 대표사진 있는 물건 {sum(1 for r in payload["items"] if r.get("ph"))}건) — 사이트 반영까지 1~2분')
+
+
+def gh_photo_names(gh):
+    try:
+        return {f[:-4] for f in gh.list_dir('data/gyeongmae/photos') if f.endswith('.jpg')}
+    except Exception:  # noqa: BLE001
+        return set()
 
 
 def load_conf():
