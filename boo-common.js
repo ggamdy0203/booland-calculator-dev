@@ -49,11 +49,33 @@
   .rp .msg { padding:30px 10px; text-align:center; color:#6b7280; line-height:1.7; }
   .rp .tabs2 { display:flex; gap:4px; margin:6px 0; }
   .rp .tabs2 button { padding:4px 10px; white-space:nowrap; border-radius:14px; border:1px solid #d0d7e4; background:white; font-size:12px; font-weight:700; cursor:pointer; }
+  .pop { width:300px !important; }
+  .pop .ph2 { width:100%; height:150px; object-fit:cover; border-radius:8px; margin-bottom:8px; background:#f1f5f9; display:block; }
+  .pop .bg { display:flex; flex-wrap:wrap; gap:4px; align-items:center; margin-bottom:3px; }
+  .pop .bg .u { color:#1d4ed8; font-weight:800; font-size:13px; margin-right:2px; }
+  .pop .bg span.b { font-size:10.5px; font-weight:700; padding:0 6px; border-radius:5px; border:1px solid; line-height:17px; }
+  .pop .cs2 { font-size:17px; font-weight:800; color:#111827; letter-spacing:-.3px; line-height:1.3; }
+  .pop .ad2 { color:#4b5563; font-size:12px; margin:2px 0 8px; line-height:1.45; }
+  .pop .kg { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px; }
+  .pop .kg > div { background:#f8fafc; border-radius:8px; padding:7px 9px; line-height:1.3; }
+  .pop .kg small { display:block; color:#6b7280; font-size:10.5px; font-weight:600; }
+  .pop .kg b { display:block; font-size:15px; color:#111827; margin-top:1px; }
+  .pop .kg i { font-style:normal; color:#9ca3af; font-size:10.5px; }
+  .pop .kg .mn { background:#eff6ff; } .pop .kg .mn b { color:#1d4ed8; }
+  .pop .rbar { height:7px; background:#e5e7eb; border-radius:4px; overflow:hidden; margin:6px 0 2px; }
+  .pop .rbar div { height:100%; border-radius:4px; }
+  .pop .mini { color:#6b7280; font-size:11.5px; display:flex; justify-content:space-between; gap:8px; margin-top:2px; }
+  .pop .mini b { color:#374151; font-weight:600; text-align:right; }
   .rp .tabs2 button.on { background:#1a56db; color:white; border-color:#1a56db; }`;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 })();
 
 const BOO = {
+  // 1.21억 / 9,800만
+  ok: v => { if (v == null || v === '') return '-'; v = +v; if (v >= 1e8) { const e = v / 1e8; return (e >= 10 ? e.toFixed(1) : e.toFixed(2)).replace(/\.?0+$/, '') + '억'; } return Math.round(v / 1e4).toLocaleString('ko-KR') + '만'; },
+  rtColor: rt => rt == null ? '#6b7280' : rt <= 50 ? '#dc2626' : rt <= 70 ? '#d97706' : '#1d4ed8',
+  dday: d => { if (!d) return ''; const t = new Date(); t.setHours(0,0,0,0); const n = Math.round((new Date(d.slice(0,10) + 'T00:00:00') - t) / 864e5); return n < 0 ? '' : n === 0 ? '<span style="color:#dc2626;font-weight:800">오늘</span>' : `<span style="color:${n <= 3 ? '#dc2626' : '#475569'};font-weight:800">D-${n}</span>`; },
+  pyeong: v => (v / 3.3058).toFixed(v / 3.3058 >= 100 ? 0 : 1),
   esc: s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
   won: v => (v == null || v === '') ? '-' : Number(v).toLocaleString('ko-KR'),
   eok: v => v == null ? '-' : v >= 1e8 ? `${(v / 1e8).toFixed(v >= 1e9 ? 1 : 2).replace(/\.?0+$/, '')}억` : `${Math.round(v / 1e4).toLocaleString('ko-KR')}만`,

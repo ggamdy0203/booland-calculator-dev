@@ -216,7 +216,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.min.js"></script>
-<script src="boo-common.js?v=3"></script>
+<script src="boo-common.js?v=4"></script>
 <script>
 // ─────────────────────────────────────────────────────────────
 //  경매 물건 (대법원 법원경매정보) — data/gyeongmae/{날짜}.json 을 읽어 지도·목록으로 표시
@@ -229,6 +229,7 @@ const $ = id => document.getElementById(id);
 const won = v => (v == null || v === '') ? '-' : Number(v).toLocaleString('ko-KR');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const WEEK = ['일','월','화','수','목','금','토'];
+const localYmd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;   // 한국 날짜 기준
 const dayOf = d => { const t = new Date(d + 'T00:00:00'); return isNaN(t) ? '' : WEEK[t.getDay()]; };
 const SD_ALIAS = { '강원도':'강원특별자치도', '전라북도':'전북특별자치도', '서울':'서울특별시', '강릉시':'강원특별자치도', '창원시':'경상남도', '포항시':'경상북도' };   // 옛 시도 이름 통일
 const SOFT_SP = new Set(['일괄', '농지취득', '재매각', '공유자우선매수']);   // 주의 정도가 낮은 표시
@@ -288,22 +289,28 @@ const spTitle = t => { const base = t.replace(/\(해소 언급\)$/, ''); return 
 const spHtml = r => (r.sp || []).map(t => `<span class="sp ${isSoft(t) ? 'soft' : ''}" title="${esc(spTitle(t))}">${esc(t)}</span>`).join('');
 
 function popupHtml(r) {
-  const rate = r.rt != null ? ` (${r.rt}%)` : '';
-  const area = [r.ba ? `건물 ${r.ba}㎡` : '', r.la ? `토지 ${r.la}㎡` : ''].filter(Boolean).join(' · ');
+  const day = r.dt ? `${r.dt.slice(5).replace('-', '.')}(${dayOf(r.dt)}) ${r.tm || ''}` : '-';
+  const areaMain = r.ba ? `${r.ba}㎡` : r.la ? `${r.la}㎡` : '-';
+  const areaSub = r.ba ? `${BOO.pyeong(r.ba)}평${r.la ? ` · 토지 ${BOO.pyeong(r.la)}평` : ''}` : r.la ? `토지 ${BOO.pyeong(r.la)}평` : '';
+  const per = perPyeong(r);
   return `<div class="pop">
-    ${r.ph ? `<img src="${photoUrl(r)}" alt="" loading="lazy" onerror="this.remove()">` : ''}
-    <b class="t">${esc(r.nm)}</b>
-    <div class="row"><span>사건번호</span><span><b>${esc(r.cs)}</b></span></div>
-    <div class="row"><span>법원</span><span>${esc(r.ct)} ${esc(r.dp || '')}</span></div>
-    <div class="row"><span>용도</span><span>${esc(r.u3 || '-')}</span></div>
-    ${area ? `<div class="row"><span>면적</span><span>${esc(area)}</span></div>` : ''}
-    <div class="row"><span>감정가</span><span>${won(r.ap)}원</span></div>
-    <div class="row"><span>최저가</span><span><b>${won(r.mn)}원</b>${rate}</span></div>
-    <div class="row"><span>유찰</span><span>${r.uf ?? 0}회</span></div>
-    <div class="row"><span>매각기일</span><span>${esc(r.dt || '-')}${r.dt ? `(${dayOf(r.dt)})` : ''} ${esc(r.tm || '')}</span></div>
-    ${r.plc ? `<div class="row"><span>장소</span><span>${esc(r.plc)}</span></div>` : ''}
-    ${r.ds ? `<div class="row"><span>중복·병합</span><span>${esc(r.ds)}</span></div>` : ''}
-    ${r.sp ? `<div style="margin-top:4px">${spHtml(r)}</div>` : ''}
+    ${r.ph ? `<img class="ph2" src="${photoUrl(r)}" alt="" loading="lazy" onerror="this.remove()">` : ''}
+    <div class="bg"><span class="u">${esc(r.u3 || r.u2 || '')}</span>
+      <span class="b" style="color:#047857;border-color:#6ee7b7;background:#ecfdf5">${esc((r.ct || '').replace('지방법원', '지법'))} ${esc(r.dp || '')}</span>
+      ${(r.uf || 0) ? `<span class="b" style="color:#b45309;border-color:#fcd34d;background:#fffbeb">유찰 ${r.uf}회</span>` : '<span class="b" style="color:#1d4ed8;border-color:#93c5fd;background:#eff6ff">신건</span>'}
+      ${r.sh === 'Y' ? '<span class="b" style="color:#b91c1c;border-color:#fca5a5;background:#fef2f2">지분</span>' : ''}</div>
+    <div class="cs2">${esc(r.cs)}</div>
+    <div class="ad2">${esc(r.nm)}</div>
+    <div class="kg">
+      <div><small>감정가</small><b>${BOO.ok(r.ap)}</b><i>${won(r.ap)}원</i></div>
+      <div class="mn"><small>최저가 <span style="color:${BOO.rtColor(r.rt)};font-weight:800">${r.rt != null ? r.rt + '%' : ''}</span></small><b>${BOO.ok(r.mn)}</b><i>${won(r.mn)}원</i></div>
+      <div><small>면적${r.ba ? ' (건물)' : r.la ? ' (토지)' : ''}</small><b>${areaMain}</b><i>${areaSub}</i></div>
+      <div><small>매각기일 ${BOO.dday(r.dt)}</small><b style="font-size:14px">${esc(day)}</b><i>${esc(r.plc || '')}</i></div>
+    </div>
+    ${r.rt != null ? `<div class="rbar" title="감정가 대비 최저가"><div style="width:${Math.min(100, r.rt)}%;background:${BOO.rtColor(r.rt)}"></div></div>` : ''}
+    ${per ? `<div class="mini"><span>평당 최저가</span><b>${esc(per.replace(/^\(.+?\)\s*/, ''))}</b></div>` : ''}
+    ${r.ds ? `<div class="mini"><span>중복·병합 사건</span><b>${esc(r.ds)}</b></div>` : ''}
+    ${r.sp ? `<div style="margin-top:6px">${spHtml(r)}</div>` : ''}
     <div class="acts">
       <button class="go" onclick="sendToCalc('${esc(r.id)}')">수익률 분석으로</button>
     </div>
@@ -325,7 +332,7 @@ function drawMarkers() {
   for (const r of PRE_BOUNDS) {
     if (r.lat == null || r.lon == null) continue;
     const m = L.marker([r.lat, r.lon], { icon:pinIcon(r) });
-    m.bindPopup(() => popupHtml(r), { maxWidth:280 });
+    m.bindPopup(() => popupHtml(r), { maxWidth:320, minWidth:300 });
     m.on('click', () => selectRow(r.id, false));
     markers.set(r.id, m); list.push(m);
   }
@@ -347,7 +354,7 @@ async function loadFile(date) {
   $('cnt').textContent = '불러오는 중...';
   const r = await fetch(`data/gyeongmae/${date}.json`);
   const d = await r.json();
-  const today = new Date().toISOString().slice(0,10);
+  const today = localYmd(new Date());
   // 매각기일이 이미 지난 물건은 숨김 (주중에 지난 기일)
   ALL = d.items.filter(x => !x.dt || x.dt >= today)
     .map(x => ({ ...x, sd: SD_ALIAS[x.sd] || x.sd, _s: `${x.cs} ${x.nm} ${x.ct} ${x.dp || ''} ${x.u3 || ''}`.toLowerCase() }));
@@ -438,8 +445,8 @@ function applyFilters(redrawMap = true) {
   const bsFrom = $('bsFrom').value, bsTo = $('bsTo').value;
   const sd = $('sdSel').value, sgg = $('sggSel').value;
   const noShare = $('noShare').checked, noBatch = $('noBatch').checked;
-  const today = new Date().toISOString().slice(0,10);
-  const wk = new Date(Date.now() + 7 * 864e5).toISOString().slice(0,10);
+  const today = localYmd(new Date());
+  const wk = localYmd(new Date(Date.now() + 7 * 864e5));
 
   PRE_BOUNDS = ALL.filter(r => {
     if (q && !q.split(/\s+/).every(w => r._s.includes(w))) return false;
