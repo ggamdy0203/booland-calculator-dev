@@ -38,12 +38,17 @@
   .rp th:first-child, .rp td:first-child, .rp td.l { text-align:left; }
   .rp th { background:#f8fafc; position:sticky; top:0; font-size:11.5px; }
   .rp tr.same td { background:#eff6ff; }
+  .rp table.rpt td { padding:7px 6px; font-size:12.5px; }
+  .rp table.rpt tr.ym td { border-top:1px solid #e5e7eb; }
+  .rp .sum small:last-child { margin-top:2px; }
+  .rp .tabs2 button[disabled] { opacity:.4; cursor:default; }
+  .rp .tabs2 { margin:4px 0 8px; }
   .rp .ft { padding:10px 14px; border-top:1px solid #e5e7eb; display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
   .rp .ft button { padding:7px 12px; border-radius:7px; border:1px solid #d0d7e4; background:white; font-weight:700; cursor:pointer; }
   .rp .ft .pri { background:#1a56db; border-color:#1a56db; color:white; }
   .rp .msg { padding:30px 10px; text-align:center; color:#6b7280; line-height:1.7; }
   .rp .tabs2 { display:flex; gap:4px; margin:6px 0; }
-  .rp .tabs2 button { padding:4px 10px; border-radius:14px; border:1px solid #d0d7e4; background:white; font-size:12px; font-weight:700; cursor:pointer; }
+  .rp .tabs2 button { padding:4px 10px; white-space:nowrap; border-radius:14px; border:1px solid #d0d7e4; background:white; font-size:12px; font-weight:700; cursor:pointer; }
   .rp .tabs2 button.on { background:#1a56db; color:white; border-color:#1a56db; }`;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 })();
@@ -208,58 +213,136 @@ BOO.openRealPrice = async (r, months = 12) => {
     bd.querySelector('.rk')?.addEventListener('click', () => { try { localStorage.removeItem('re_api_key'); } catch {} BOO.openRealPrice(r, months); });
     return;
   }
-  const norm = o => ({
-    nm: (o.aptNm || o.offiNm || o.mhouseNm || '').toString().trim(),
-    dong: (o.umdNm || '').toString().trim(),
-    jb: (o.jibun || '').toString().trim(),
-    ar: parseFloat(o.excluUseAr || o.totalFloorAr || 0) || 0,
-    fl: (o.floor || '').toString().trim(),
-    d: `${o.dealYear}.${String(o.dealMonth).padStart(2, '0')}.${String(o.dealDay).padStart(2, '0')}`,
-    price: _num(o.dealAmount) != null ? _num(o.dealAmount) * 1e4 : null,
-    dep: _num(o.deposit) != null ? _num(o.deposit) * 1e4 : null,
-    mon: _num(o.monthlyRent) || 0,
-    cancel: !!(o.cdealType && String(o.cdealType).trim()),
-  });
-  const inDong = x => x.dong === dong;
-  const sameBld = x => inDong(x) && ((jibun && x.jb === jibun) || (bname && x.nm && (bname.includes(x.nm) || x.nm.includes(bname))));
-  const S = sale.map(norm).filter(x => inDong(x) && !x.cancel), R = rent.map(norm).filter(inDong);
-  let scope = '같은 건물(지번)';
-  let s1 = S.filter(sameBld), r1 = R.filter(sameBld);
-  if (!s1.length && !r1.length) { scope = `같은 동(${dong}) 비슷한 면적`; s1 = S; r1 = R; }
-  const area = r.ba && type !== 'sh' ? r.ba : null;
-  const near = x => !area || Math.abs(x.ar - area) <= Math.max(3, area * 0.1);
-  if (scope !== '같은 건물(지번)') { s1 = s1.filter(near); r1 = r1.filter(near); }
-  const sNear = s1.filter(near), jNear = r1.filter(x => near(x) && !x.mon);
-  const avg = a => a.length ? Math.round(a.reduce((s, v) => s + v, 0) / a.length) : null;
-  const saleAvg = avg(sNear.map(x => x.price).filter(Boolean)), jeonseAvg = avg(jNear.map(x => x.dep).filter(Boolean));
-  const sorted = (arr) => arr.sort((x, y) => y.d.localeCompare(x.d));
-  const last = sorted([...sNear])[0];
-  let view = 'sale';
-  const draw = () => {
-    const rows = view === 'sale' ? sorted([...s1]) : sorted([...r1]);
-    bd.innerHTML = `
-      <div style="color:#6b7280;margin-bottom:6px">기준: <b style="color:#111827">${BOO.esc(scope)}</b>${bname ? ` · ${BOO.esc(bname)}` : ''} · 최근 ${months}개월${area ? ` · 비교 면적 ${area}㎡ ±10%` : ''}</div>
-      <div class="sum">
-        <div><small>매매 평균 (${sNear.length}건)</small><b>${saleAvg ? BOO.eok(saleAvg) : '-'}</b></div>
-        <div><small>전세 평균 (${jNear.length}건)</small><b>${jeonseAvg ? BOO.eok(jeonseAvg) : '-'}</b></div>
-        <div><small>최저가 ÷ 매매 평균</small><b style="color:${saleAvg && r.mn / saleAvg < .8 ? '#059669' : '#111827'}">${saleAvg && r.mn ? Math.round(r.mn * 100 / saleAvg) + '%' : '-'}</b></div>
-      </div>
-      ${last ? `<div style="margin-bottom:6px">최근 거래: <b>${BOO.esc(last.d)}</b> ${last.fl ? BOO.esc(last.fl) + '층 ' : ''}${last.ar}㎡ <b>${BOO.eok(last.price)}</b></div>` : ''}
-      <div class="tabs2"><button data-v="sale" class="${view === 'sale' ? 'on' : ''}">매매 ${s1.length}건</button><button data-v="rent" class="${view === 'rent' ? 'on' : ''}">전월세 ${r1.length}건</button></div>
-      ${rows.length ? `<table><thead><tr><th>계약일</th><th>${type === 'sh' ? '지번' : '단지·건물'}</th><th>면적㎡</th><th>층</th><th>${view === 'sale' ? '거래금액' : '보증금 / 월세'}</th></tr></thead><tbody>
-        ${rows.slice(0, 80).map(x => `<tr class="${near(x) ? 'same' : ''}"><td>${BOO.esc(x.d)}</td><td class="l">${BOO.esc(x.nm || x.jb)}</td><td>${x.ar}</td><td>${BOO.esc(x.fl)}</td>
-          <td>${view === 'sale' ? BOO.eok(x.price) : `${BOO.eok(x.dep)}${x.mon ? ` / ${x.mon}만` : ' (전세)'}`}</td></tr>`).join('')}</tbody></table>
-        <div style="color:#9ca3af;font-size:11px;margin-top:6px">파란 줄 = 비교 면적과 비슷한 거래 · 출처: 국토교통부 실거래가 공개시스템 (해제된 거래 제외)</div>`
-        : '<div class="msg">이 기간에 거래가 없습니다.</div>'}`;
-    bd.querySelectorAll('.tabs2 button').forEach(b => b.onclick = () => { view = b.dataset.v; draw(); });
+  const norm = (o, kind) => {
+    const mon = _num(o.monthlyRent) || 0;
+    return {
+      kind: kind === 'sale' ? '매매' : (mon ? '월세' : '전세'),
+      nm: (o.aptNm || o.offiNm || o.mhouseNm || '').toString().trim(),
+      bd: (o.aptDong || '').toString().trim(),
+      dong: (o.umdNm || '').toString().trim(),
+      jb: (o.jibun || '').toString().trim(),
+      ar: parseFloat(o.excluUseAr || o.totalFloorAr || 0) || 0,
+      fl: (o.floor || '').toString().trim(),
+      y: +o.dealYear, m: +o.dealMonth, dd: +o.dealDay,
+      d: `${o.dealYear}${String(o.dealMonth).padStart(2, '0')}${String(o.dealDay).padStart(2, '0')}`,
+      price: kind === 'sale' ? (_num(o.dealAmount) != null ? _num(o.dealAmount) * 1e4 : null) : null,
+      dep: kind === 'rent' ? (_num(o.deposit) != null ? _num(o.deposit) * 1e4 : null) : null,
+      mon,
+      renew: /갱신/.test(String(o.contractType || '')),
+      cancel: kind === 'sale' && !!(o.cdealType && String(o.cdealType).trim()),
+    };
   };
-  draw();
+  const ALLROWS = [...sale.map(o => norm(o, 'sale')), ...rent.map(o => norm(o, 'rent'))]
+    .filter(x => x.dong === dong && !x.cancel && x.ar > 0);
+  const sameBld = x => (jibun && x.jb === jibun) || (bname && x.nm && (bname.replace(/아파트$/, '').includes(x.nm.replace(/아파트$/, '')) || x.nm.includes(bname.replace(/아파트$/, ''))));
+  const PY = 3.3058;
+  const objAr = type === 'sh' ? null : (r.ba || null);       // 물건 면적 (지분이면 지분 면적)
+  const objPy = objAr ? objAr / PY : null;
+  const hasBld = ALLROWS.some(sameBld);
+  const st = { scope: hasBld ? 'bld' : 'dong', area: 'all', kind: 'all' };
+  // 면적 그룹: 물건 면적과 가까운 그룹을 처음에 골라 줌
+  const areaKey = ar => String(Math.round(ar));
+  const KO = v => {           // 4억 2,000 / 9,500
+    if (v == null) return '-';
+    const man = Math.round(v / 1e4), e = Math.floor(man / 1e4), rest = man % 1e4;
+    return e ? `${e}억${rest ? ' ' + rest.toLocaleString('ko-KR') : ''}` : rest.toLocaleString('ko-KR');
+  };
+  const scopeRows = () => ALLROWS.filter(x => st.scope === 'dong' || sameBld(x));
+  const areaGroups = () => {
+    const m = new Map();
+    scopeRows().forEach(x => { const k = areaKey(x.ar); m.set(k, (m.get(k) || 0) + 1); });
+    return [...m.entries()].sort((a, b) => +a[0] - +b[0]);
+  };
+  const pickNearArea = () => {
+    if (!objAr) return 'all';
+    const g = areaGroups().filter(([k]) => Math.abs(+k - objAr) <= Math.max(3, objAr * 0.1));
+    return g.length ? g.sort((a, b) => Math.abs(+a[0] - objAr) - Math.abs(+b[0] - objAr))[0][0] : 'all';
+  };
+  st.area = pickNearArea();
+  const avg = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : null;
+  const chip = (on, label, data) => `<button class="${on ? 'on' : ''}" ${data}>${label}</button>`;
+  const color = { 매매:'#1d4ed8', 전세:'#ea580c', 월세:'#16a34a' };
+
+  function chart(rows, minPy) {
+    const pts = rows.filter(x => x.kind !== '월세').map(x => ({ t: Date.UTC(x.y, x.m - 1, x.dd), v: (x.kind === '매매' ? x.price : x.dep) / (x.ar / PY) / 1e4, k: x.kind })).filter(p => p.v > 0);
+    if (pts.length < 2) return '';
+    const W = 520, H = 150, L = 46, R = 8, T = 10, B = 22;
+    const t0 = Math.min(...pts.map(p => p.t)), t1 = Math.max(...pts.map(p => p.t)) || t0 + 1;
+    const vs = pts.map(p => p.v).concat(minPy ? [minPy] : []);
+    let v0 = Math.min(...vs), v1 = Math.max(...vs); const pad = (v1 - v0) * 0.12 || v1 * 0.1; v0 = Math.max(0, v0 - pad); v1 += pad;
+    const X = t => L + (t - t0) / ((t1 - t0) || 1) * (W - L - R), Y = v => T + (1 - (v - v0) / ((v1 - v0) || 1)) * (H - T - B);
+    const ticks = [0, .5, 1].map(f => v0 + (v1 - v0) * f);
+    const fmtT = t => { const d = new Date(t); return `${String(d.getUTCFullYear()).slice(2)}.${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
+    return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;margin:4px 0 2px">
+      ${ticks.map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eef2f7"/><text x="${L - 5}" y="${Y(v) + 3}" font-size="9.5" text-anchor="end" fill="#9ca3af">${Math.round(v).toLocaleString('ko-KR')}</text>`).join('')}
+      <text x="${L}" y="${H - 6}" font-size="9.5" fill="#9ca3af">${fmtT(t0)}</text><text x="${W - R}" y="${H - 6}" font-size="9.5" text-anchor="end" fill="#9ca3af">${fmtT(t1)}</text>
+      ${minPy ? `<line x1="${L}" x2="${W - R}" y1="${Y(minPy)}" y2="${Y(minPy)}" stroke="#dc2626" stroke-dasharray="4 3"/><text x="${W - R}" y="${Y(minPy) - 4}" font-size="10" text-anchor="end" fill="#dc2626" font-weight="700">이 물건 최저가 ${Math.round(minPy).toLocaleString('ko-KR')}만/평</text>` : ''}
+      ${pts.map(p => `<circle cx="${X(p.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="3.6" fill="${color[p.k]}" fill-opacity=".75"/>`).join('')}
+    </svg>
+    <div style="font-size:10.5px;color:#6b7280;margin-bottom:6px"><span style="color:${color.매매}">●</span> 매매 <span style="color:${color.전세};margin-left:6px">●</span> 전세 · 세로축 = 평당가(만원) — 면적이 달라도 비교할 수 있게 평당으로 맞춤</div>`;
+  }
+
+  const draw = () => {
+    const sRows = scopeRows();
+    const aRows = sRows.filter(x => st.area === 'all' || areaKey(x.ar) === st.area);
+    const sales = aRows.filter(x => x.kind === '매매'), jeon = aRows.filter(x => x.kind === '전세'), wol = aRows.filter(x => x.kind === '월세');
+    const salePy = avg(sales.map(x => x.price / (x.ar / PY))), jeonPy = avg(jeon.map(x => x.dep / (x.ar / PY)));
+    const saleAvg = avg(sales.map(x => x.price)), jeonAvg = avg(jeon.map(x => x.dep));
+    const est = salePy && objPy ? salePy * objPy : null, estJ = jeonPy && objPy ? jeonPy * objPy : null;
+    const minPy = objPy && r.mn ? r.mn / objPy / 1e4 : null;
+    const ratio = est && r.mn ? Math.round(r.mn * 100 / est) : null;
+    const list = aRows.filter(x => st.kind === 'all' || x.kind === st.kind).sort((a, b) => b.d.localeCompare(a.d));
+    const bldCnt = ALLROWS.filter(sameBld).length;
+    let prevYm = '';
+    bd.innerHTML = `
+      <div class="tabs2">
+        ${chip(st.scope === 'bld', `같은 건물 ${bldCnt}건`, `data-scope="bld" ${bldCnt ? '' : 'disabled'}`)}
+        ${chip(st.scope === 'dong', `${BOO.esc(dong)} 전체 ${ALLROWS.length}건`, 'data-scope="dong"')}
+        <span style="margin-left:auto;color:#6b7280;font-size:11.5px;align-self:center">${bname && st.scope === 'bld' ? BOO.esc(bname) + ' · ' : ''}최근 ${months}개월</span>
+      </div>
+      <div class="tabs2" style="flex-wrap:wrap">
+        ${chip(st.area === 'all', '전체 면적', 'data-area="all"')}
+        ${areaGroups().slice(0, 14).map(([k, n]) => chip(st.area === k, `${k}㎡ <small style="opacity:.7">${Math.round(+k / PY)}평 · ${n}</small>${objAr && Math.abs(+k - objAr) <= Math.max(3, objAr * .1) ? ' ◀' : ''}`, `data-area="${k}"`)).join('')}
+      </div>
+      <div class="sum" style="grid-template-columns:repeat(4,1fr)">
+        <div><small>매매 평균 (${sales.length}건)</small><b style="color:${color.매매}">${saleAvg ? KO(saleAvg) : '-'}</b><small>${salePy ? `평당 ${Math.round(salePy / 1e4).toLocaleString('ko-KR')}만` : ''}</small></div>
+        <div><small>전세 평균 (${jeon.length}건)</small><b style="color:${color.전세}">${jeonAvg ? KO(jeonAvg) : '-'}</b><small>${jeonPy && salePy ? `전세가율 ${Math.round(jeonPy * 100 / salePy)}%` : jeonPy ? `평당 ${Math.round(jeonPy / 1e4).toLocaleString('ko-KR')}만` : ''}</small></div>
+        <div style="background:#eff6ff"><small>이 물건 추정 시세</small><b>${est ? KO(est) : '-'}</b><small>${objAr ? `${objAr}㎡(${objPy.toFixed(1)}평) × 평당가` : '면적 정보 없음'}</small></div>
+        <div style="background:${ratio != null && ratio < 80 ? '#ecfdf5' : '#f8fafc'}"><small>최저가 ÷ 추정 시세</small><b style="color:${ratio != null && ratio < 80 ? '#059669' : '#111827'}">${ratio != null ? ratio + '%' : '-'}</b><small>최저가 ${KO(r.mn)}</small></div>
+      </div>
+      ${r.sh === 'Y' ? '<div style="color:#b91c1c;font-size:11.5px;margin:-4px 0 6px">⚠ 지분 물건 — 지분 면적 기준으로 환산한 값입니다</div>' : ''}
+      ${chart(aRows, minPy)}
+      <div class="tabs2">
+        ${chip(st.kind === 'all', `전체 ${aRows.length}`, 'data-kind="all"')}
+        ${chip(st.kind === '매매', `매매 ${sales.length}`, 'data-kind="매매"')}
+        ${chip(st.kind === '전세', `전세 ${jeon.length}`, 'data-kind="전세"')}
+        ${chip(st.kind === '월세', `월세 ${wol.length}`, 'data-kind="월세"')}
+      </div>
+      ${list.length ? `<table class="rpt"><thead><tr><th>계약</th><th>일</th><th>정보</th><th style="text-align:right">가격</th><th>면적</th><th>${type === 'apt' ? '동' : type === 'sh' ? '지번' : '건물'}</th><th>층</th></tr></thead><tbody>
+        ${list.slice(0, 150).map(x => {
+          const ym = `${String(x.y).slice(2)}.${String(x.m).padStart(2, '0')}`;
+          const show = ym !== prevYm; prevYm = ym;
+          const near = objAr && Math.abs(x.ar - objAr) <= Math.max(3, objAr * .1);
+          const amt = x.kind === '매매' ? KO(x.price) : x.kind === '전세' ? KO(x.dep) : `${KO(x.dep)} /${x.mon}`;
+          return `<tr class="${show ? 'ym' : ''}${near ? ' same' : ''}"><td><b>${show ? ym : ''}</b></td><td>${x.dd}</td><td>${x.renew ? '<b style="color:#111827">갱신</b>' : ''}</td>
+            <td style="text-align:right"><span style="color:${color[x.kind]};font-size:11px;margin-right:4px">${x.kind}</span><b style="color:${color[x.kind]};font-size:13.5px">${amt}</b></td>
+            <td>${x.ar}<small style="color:#9ca3af"> ${Math.round(x.ar / PY)}평</small></td>
+            <td class="l">${BOO.esc(type === 'apt' ? (x.bd ? x.bd + '동' : (st.scope === 'dong' ? x.nm : '')) : type === 'sh' ? x.jb : x.nm)}</td><td>${BOO.esc(x.fl ? x.fl + '층' : '')}</td></tr>`;
+        }).join('')}</tbody></table>
+        <div style="color:#9ca3af;font-size:11px;margin-top:6px">파란 줄 = 이 물건과 면적이 비슷한 거래 · 출처: 국토교통부 실거래가 공개시스템 (해제된 거래 제외)</div>`
+        : '<div class="msg">조건에 맞는 거래가 없습니다. 위에서 「전체 면적」이나 「동 전체」를 눌러 보세요.</div>'}`;
+    bd.querySelectorAll('[data-scope]').forEach(b => b.onclick = () => { st.scope = b.dataset.scope; st.area = pickNearArea(); draw(); });
+    bd.querySelectorAll('[data-area]').forEach(b => b.onclick = () => { st.area = b.dataset.area; draw(); });
+    bd.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => { st.kind = b.dataset.kind; draw(); });
+    ft.querySelector('#rpCalc').disabled = !(est || estJ || saleAvg);
+    ft.querySelector('#rpCalc').onclick = () => { sendToCalc(r.id, { salePrice: est ? Math.round(est / 1e4) * 1e4 : saleAvg, jeonse: estJ ? Math.round(estJ / 1e4) * 1e4 : jeonAvg }); p.remove(); };
+  };
   ft.innerHTML = `
     ${months < 36 ? `<button id="rpMore">기간 늘리기 (${months === 12 ? 24 : 36}개월)</button>` : ''}
     <span style="flex:1"></span>
-    <button class="pri" id="rpCalc" ${saleAvg || jeonseAvg ? '' : 'disabled'}>이 시세로 수익률 분석</button>`;
+    <button class="pri" id="rpCalc" title="추정 시세를 매도가, 추정 전세가를 전세가 칸에 넣습니다">이 시세로 수익률 분석</button>`;
   ft.querySelector('#rpMore')?.addEventListener('click', () => BOO.openRealPrice(r, months === 12 ? 24 : 36));
-  ft.querySelector('#rpCalc').onclick = () => { sendToCalc(r.id, { salePrice: saleAvg, jeonse: jeonseAvg }); p.remove(); };
+  draw();
 };
 
 // 카드·팝업의 버튼 처리 (별표, 로드뷰, 실거래가) — 카드 선택보다 먼저 가로챔
