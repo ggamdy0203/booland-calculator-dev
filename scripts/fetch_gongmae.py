@@ -8,7 +8,7 @@
 - 위경도: 지번PNU로 카카오 주소검색 → data/gongmae/geocache.json 에 저장해 두고 재사용
 - 필요한 것: 파이썬 3.9+ (추가 설치 없음)
 """
-import json, os, re, sys, time, urllib.parse, urllib.request
+import json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timezone, timedelta
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
@@ -131,12 +131,43 @@ def normalize(it):
     }
 
 
+GEO_BUDGET = int(os.environ.get('GEO_BUDGET_MIN', '80')) * 60   # 한 번 실행에 새 위치 찾기는 최대 80분
+
+
+class Stop(Exception):
+    pass
+
+
+def kakao(q, hdr):
+    for i in range(3):
+        try:
+            req = urllib.request.Request('https://dapi.kakao.com/v2/local/search/address.json?size=1&query='
+                                         + urllib.parse.quote(q), headers=hdr)
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return json.loads(r.read().decode('utf-8'))
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403, 429):   # 키 문제·하루 한도 초과 → 이번 실행은 위치 찾기 중단
+                raise Stop(f'카카오 {e.code}')
+            if i == 2:
+                raise
+        except Exception:  # noqa: BLE001
+            if i == 2:
+                raise
+        time.sleep(2 * (i + 1))
+
+
 def geocode(rows):
     path = os.path.join(OUT, 'geocache.json')
     cache = json.load(open(path, encoding='utf-8')) if os.path.exists(path) else {}
     hdr = {'Authorization': f'KakaoAK {KAKAO_KEY}'}
-    new = miss = 0
-    for r in rows:
+    new = miss = skipped = 0
+    t0 = time.time()
+    stop = None
+    # 입찰 진행 물건 먼저, 수의계약 물건은 나중에 (시간이 모자라면 다음 주에 이어서 찾음)
+    for r in sorted(rows, key=lambda r: r.get('pvo', 0)):
+        if stop or time.time() - t0 > GEO_BUDGET:
+            if not stop:
+                stop = '시간 한도'
         pnu = r['pnu'] if len(r['pnu'] or '') == 19 and int(r['pnu'][11:15]) else ''   # 본번 0 = 잘못된 PNU
         key = pnu or r['nm']
         if cache.get(key):
@@ -167,11 +198,15 @@ def geocode(rows):
             queries.append('@' + area_q.split(' ', 1)[-1])
         hit = None
         for q in queries:
+            if stop:
+                break
             approx = q.startswith('@')
             q = q.lstrip('@')
             try:
-                d = get_json('https://dapi.kakao.com/v2/local/search/address.json?size=1&query='
-                             + urllib.parse.quote(q), hdr)
+                d = kakao(q, hdr)
+            except Stop as e:
+                stop = str(e)
+                break
             except Exception as e:  # noqa: BLE001
                 print('  카카오 오류', e, file=sys.stderr)
                 continue
@@ -185,11 +220,19 @@ def geocode(rows):
             if len(hit) > 2:
                 r['ga'] = 1
         r['lat'], r['lon'] = hit[:2] if hit else (None, None)
+        if stop and not hit:
+            r['lat'], r['lon'] = None, None
+            skipped += 1
+            continue
         new += 1
         miss += hit is None
+        if new % 500 == 0:
+            json.dump(cache, open(path, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+            print(f'  위경도 {new}건 조회 중… ({int(time.time() - t0)}초)', flush=True)
         time.sleep(0.05)
     json.dump(cache, open(path, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
-    print(f'위경도: 새로 조회 {new}건 (실패 {miss}건), 캐시 {len(cache)}건')
+    print(f'위경도: 새로 조회 {new}건 (실패 {miss}건), 캐시 {len(cache)}건'
+          + (f' / {stop}로 {skipped}건은 다음 실행 때 찾음' if stop else ''))
 
 
 def main():
