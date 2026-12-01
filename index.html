@@ -5040,6 +5040,7 @@ const booFav = (() => {
     },
   };
 })();
+window.booFav = booFav;   // gyeongmae.html / gongmae.html 에서 window.parent.booFav 로 사용
 function updateFavCount() {
   const el = document.getElementById('favCount');
   if (!el) return;
