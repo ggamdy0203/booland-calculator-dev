@@ -38,7 +38,7 @@
   .notice { background:#fffbeb; color:#92400e; border-bottom:1px solid #fde68a; padding:6px 12px; font-size:12px; }
 
   .main { flex:1; display:flex; min-height:0; }
-  #map { width:44%; min-width:280px; border-right:1px solid var(--border); }
+  #map { width:40%; min-width:280px; border-right:1px solid var(--border); }
   .list { flex:1; overflow:auto; background:white; }
   table { width:100%; border-collapse:collapse; font-size:12px; }
   thead th { position:sticky; top:0; background:#f8fafc; border-bottom:1.5px solid var(--border); padding:7px 8px; text-align:left; white-space:nowrap; cursor:pointer; user-select:none; z-index:1; }
@@ -57,6 +57,53 @@
   .kd.압류재산 { background:#e0f2fe; color:#075985; }
   .kd.기타일반재산 { background:#f3e8ff; color:#6b21a8; }
   .more { text-align:center; padding:12px; }
+
+  /* 카드형 목록 */
+  .lhead { position:sticky; top:0; z-index:2; background:#f8fafc; border-bottom:1px solid var(--border); padding:7px 12px; display:flex; align-items:center; gap:8px; }
+  .lhead select { padding:5px 8px; border:1.5px solid #d0d7e4; border-radius:6px; background:white; font-weight:600; }
+  .lhead .lc { font-weight:700; color:var(--text); }
+  .card { display:grid; grid-template-columns:132px minmax(0,1fr) 170px 120px; gap:14px; align-items:center; padding:12px 14px; border-bottom:1px solid #eef1f5; cursor:pointer; }
+  .card:hover { background:#f8fafc; }
+  .card.sel { background:var(--blue-light); box-shadow:inset 3px 0 0 var(--blue); }
+  .th { position:relative; width:132px; height:96px; border-radius:6px; overflow:hidden; background:#dfe5ec; }
+  .th img { position:absolute; width:256px; height:256px; max-width:none; }
+  .th .dot { position:absolute; left:50%; top:50%; width:12px; height:12px; margin:-6px 0 0 -6px; border-radius:50%; background:#ef4444; border:2px solid white; box-shadow:0 0 0 2px rgba(239,68,68,.35); }
+  .th .nog { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#94a3b8; font-size:11px; }
+  .th .ut { position:absolute; left:4px; bottom:4px; background:rgba(17,24,39,.72); color:white; font-size:10.5px; font-weight:700; padding:1px 6px; border-radius:4px; }
+  .ci { min-width:0; line-height:1.5; }
+  .ci .top { display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin-bottom:2px; }
+  .ci .use { color:var(--blue); font-weight:800; font-size:13.5px; }
+  .bdg { display:inline-block; padding:0 7px; border-radius:5px; font-size:11px; font-weight:700; border:1px solid; line-height:18px; }
+  .bdg.ct { color:#047857; border-color:#6ee7b7; background:#ecfdf5; }
+  .bdg.new { color:#1d4ed8; border-color:#93c5fd; background:#eff6ff; }
+  .bdg.fl { color:#b45309; border-color:#fcd34d; background:#fffbeb; }
+  .ci .cs { font-size:15px; font-weight:800; color:#111827; letter-spacing:-.2px; }
+  .ci .ad { color:#374151; font-size:12.5px; overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+  .ci .ar { color:#2563eb; font-size:12px; }
+  .ci .sps { margin-top:2px; }
+  .pr { text-align:right; line-height:1.45; font-variant-numeric:tabular-nums; }
+  .pr .pp { color:#059669; font-size:11px; }
+  .pr .ap { color:#374151; font-weight:700; font-size:13.5px; }
+  .pr .mn { color:#1d4ed8; font-weight:800; font-size:15px; }
+  .pr .rtx { font-size:12px; font-weight:700; }
+  .pr small.lb { font-size:10.5px; font-weight:600; color:#9ca3af; margin-right:5px; }
+  .rtx.low { color:var(--red); } .rtx.mid { color:var(--amber); } .rtx.hi { color:var(--blue); }
+  .dtc { text-align:center; line-height:1.5; font-size:12.5px; }
+  .dtc .d { font-weight:700; color:#111827; }
+  .dtc .dd { display:inline-block; margin-top:2px; padding:0 7px; border-radius:10px; font-size:11px; font-weight:800; background:#f1f5f9; color:#475569; }
+  .dtc .dd.soon { background:#fee2e2; color:#b91c1c; }
+  .dtc .dup { color:#9ca3af; font-size:11px; }
+  @media (max-width: 1350px) { .card { grid-template-columns:112px minmax(0,1fr) 150px; } .th { width:112px; height:84px; } .dtc { grid-column:2 / 4; text-align:left; display:flex; gap:10px; align-items:center; } }
+  @media (max-width: 560px) { .card { grid-template-columns:96px minmax(0,1fr); gap:10px; } .th { width:96px; height:76px; } .pr { grid-column:2; text-align:left; } .dtc { grid-column:1 / 3; } }
+  .th img.ph { position:absolute; left:0; top:0; width:100%; height:100%; object-fit:cover; }
+  .bdg.kd { color:#0369a1; border-color:#7dd3fc; background:#f0f9ff; }
+  .bdg.kd.파산자산 { color:#b91c1c; border-color:#fca5a5; background:#fef2f2; }
+  .bdg.kd.압류재산 { color:#047857; border-color:#6ee7b7; background:#ecfdf5; }
+  .bdg.pv { color:#166534; border-color:#86efac; background:#dcfce7; }
+  .bdg.sh { color:#b91c1c; border-color:#fca5a5; background:#fef2f2; }
+  .dtc .st { font-weight:700; color:#111827; }
+  .dtc .tm { color:#2563eb; font-size:12px; }
+  .ci .org { color:#9ca3af; font-size:11.5px; }
   .empty { padding:40px; text-align:center; color:var(--gray); }
 
   .pop { width:260px; font-size:12px; line-height:1.55; }
@@ -148,10 +195,22 @@
 <div class="main">
   <div id="map"></div>
   <div class="list">
-    <table>
-      <thead><tr id="thead"></tr></thead>
-      <tbody id="tbody"></tbody>
-    </table>
+    <div class="lhead">
+      <span class="lc" id="lcnt"></span>
+      <span style="flex:1"></span>
+      <select id="sortSel" title="정렬">
+        <option value="bs:1">입찰시작 빠른 순</option>
+        <option value="rt:1">최저가율 낮은 순</option>
+        <option value="mn:1">최저가 낮은 순</option>
+        <option value="mn:-1">최저가 높은 순</option>
+        <option value="ap:-1">감정가 높은 순</option>
+        <option value="uf:-1">유찰 많은 순</option>
+        <option value="ba:-1">건물 넓은 순</option>
+        <option value="la:-1">토지 넓은 순</option>
+        <option value="id:1">공매번호 순</option>
+      </select>
+    </div>
+    <div id="cards"></div>
     <div id="more" class="more"></div>
   </div>
 </div>
@@ -388,7 +447,6 @@ function sortList(list) {
   const k = sortKey, d = sortDir;
   return [...list].sort((a, b) => {
     let x = a[k], y = b[k];
-    if (k === 'mn') { x = a.mn ?? Infinity; y = b.mn ?? Infinity; }
     if (x == null || x === '') return 1;
     if (y == null || y === '') return -1;
     if (typeof x === 'number' && typeof y === 'number') return (x - y) * d;
@@ -397,41 +455,95 @@ function sortList(list) {
 }
 
 // ── 목록 ───────────────────────────────────────────────────────
-function renderHead() {
-  $('thead').innerHTML = COLS.map(([k, t]) =>
-    `<th data-k="${k}">${t}${sortKey === k ? ` <span class="ar">${sortDir > 0 ? '▲' : '▼'}</span>` : ''}</th>`).join('');
-}
 function rtClass(rt) { return rt == null ? '' : rt <= 50 ? 'low' : rt <= 70 ? 'mid' : 'hi'; }
+const PY = 3.3058;
+const pyeong = v => (v / PY).toFixed(v / PY >= 100 ? 0 : 1);
+const man = v => Math.round(v / 1e4).toLocaleString('ko-KR');
+const WEEK = ['일','월','화','수','목','금','토'];
+const dayOf = d => { const t = new Date(d.slice(0,10) + 'T00:00:00'); return isNaN(t) ? '' : WEEK[t.getDay()]; };
+// 썸네일: 온비드 사진, 사진이 없거나 안 뜨면 위치 항공사진(VWorld)
+const TZ = 18, TW = 132, TH = 96;
+function satHtml(r) {
+  if (r.lat == null) return '<div class="nog">사진·위치 없음</div>';
+  const n = 2 ** TZ, fx = (r.lon + 180) / 360 * n;
+  const lr = r.lat * Math.PI / 180, fy = (1 - Math.log(Math.tan(lr) + 1 / Math.cos(lr)) / Math.PI) / 2 * n;
+  const tx = Math.floor(fx), ty = Math.floor(fy);
+  const x0 = fx - tx < .5 ? tx - 1 : tx, y0 = fy - ty < .5 ? ty - 1 : ty;
+  const px = (fx - x0) * 256, py = (fy - y0) * 256;
+  let im = '';
+  for (let dx = 0; dx < 2; dx++) for (let dy = 0; dy < 2; dy++)
+    im += `<img loading="lazy" alt="" src="https://api.vworld.kr/req/wmts/1.0.0/${VWORLD_KEY}/Satellite/${TZ}/${y0 + dy}/${x0 + dx}.jpeg" style="left:${(TW / 2 - px + dx * 256).toFixed(0)}px;top:${(TH / 2 - py + dy * 256).toFixed(0)}px" onerror="this.style.visibility='hidden'">`;
+  return im + '<span class="dot"></span>';
+}
+function thumbHtml(r) {
+  const label = `<span class="ut">${esc(r.u3 || r.u2 || '')}</span>`;
+  const sat = satHtml(r);
+  if (r.img) return `<div class="th">${sat}<img class="ph" loading="lazy" alt="" src="${esc(r.img)}" onerror="this.remove()">${label}</div>`;
+  return `<div class="th">${sat}${label}</div>`;
+}
+function areaHtml(r) {
+  const a = [];
+  if (r.ba) a.push(`건물 ${r.ba}㎡(${pyeong(r.ba)}평)`);
+  if (r.la) a.push(`토지 ${r.la}㎡(${pyeong(r.la)}평)`);
+  return a.join(', ');
+}
+function perPyeong(r) {
+  if (!r.mn) return '';
+  if (r.ba && r.u2 !== '토지') return `(건물) 평당 ${man(r.mn / (r.ba / PY))}만`;
+  if (r.la) return `(토지) 평당 ${man(r.mn / (r.la / PY))}만`;
+  return '';
+}
+function ddayHtml(bs) {
+  if (!bs) return '';
+  const t = new Date(); t.setHours(0, 0, 0, 0);
+  const d = Math.round((new Date(bs.slice(0,10) + 'T00:00:00') - t) / 864e5);
+  return d < 0 ? '' : `<span class="dd ${d <= 3 ? 'soon' : ''}">${d === 0 ? '오늘 입찰' : `입찰 D-${d}`}</span>`;
+}
+const md = v => v ? `${v.slice(5,10).replace('-', '.')}(${dayOf(v)}) ${v.slice(11,16)}` : '';
+function cardHtml(r) {
+  const nowIn = r.st === '입찰진행중';
+  return `<div class="card ${r.id === selId ? 'sel' : ''}" data-id="${esc(r.id)}">
+    ${thumbHtml(r)}
+    <div class="ci">
+      <div class="top"><span class="use">${esc(r.u3 || r.u2 || '')}</span>
+        <span class="bdg kd ${esc(r.kd)}">${esc(r.kd)}</span>
+        ${r.pvo ? '<span class="bdg pv">수의계약</span>' : `<span class="bdg ${(r.uf || 0) ? 'fl' : 'new'}">${esc(r.nsq || '')}${(r.uf || 0) ? ` · 유찰 ${r.uf}회` : ''}</span>`}
+        ${r.sh === 'Y' ? '<span class="bdg sh">지분</span>' : ''}</div>
+      <div class="cs">${esc(r.id)}</div>
+      <div class="ad" title="${esc(r.nm)}">${esc(r.nm)}</div>
+      ${areaHtml(r) ? `<div class="ar">${areaHtml(r)}</div>` : ''}
+      ${r.org ? `<div class="org">${esc(r.org)}</div>` : ''}
+    </div>
+    <div class="pr">
+      ${perPyeong(r) ? `<div class="pp">${perPyeong(r)}</div>` : ''}
+      <div class="ap"><small class="lb">감정</small>${won(r.ap)}</div>
+      <div class="mn"><small class="lb">최저</small>${r.mn != null ? won(r.mn) : esc(r.mnt || '-')}</div>
+      ${r.rt != null ? `<div class="rtx ${rtClass(r.rt)}">(${r.rt}%)</div>` : ''}
+    </div>
+    <div class="dtc">
+      <div class="st" style="color:${nowIn ? '#dc2626' : r.pvo ? '#166534' : '#111827'}">${r.pvo ? '수의계약 가능' : esc(r.st || '')}</div>
+      ${r.bs && !r.pvo ? `<div class="tm">${md(r.bs)}</div>` : ''}
+      ${r.be && !r.pvo ? `<div class="tm" style="color:#6b7280">~ ${md(r.be)}</div>` : ''}
+      ${r.pvo ? '<div class="tm" style="color:#6b7280">담당기관에 문의</div>' : ''}
+      ${r.pvo ? '' : ddayHtml(r.bs)}
+      ${r.dup > 1 ? `<div class="dup">같은 지번 ${r.dup}건</div>` : ''}
+    </div>
+  </div>`;
+}
 function renderTable() {
-  renderHead();
-  if (!VIEW.length) { $('tbody').innerHTML = ''; $('more').innerHTML = '<div class="empty">조건에 맞는 물건이 없습니다.</div>'; return; }
-  $('tbody').innerHTML = VIEW.slice(0, shown).map(r => `
-    <tr data-id="${esc(r.id)}" class="${r.id === selId ? 'sel' : ''}">
-      <td>${esc(r.id)}</td>
-      <td class="addr">${esc(r.nm)}${r.sh === 'Y' ? ' <b style="color:#dc2626">[지분]</b>' : ''}</td>
-      <td class="num">${won(r.ap)}</td>
-      <td class="num">${r.mn != null ? won(r.mn) : esc(r.mnt || '-')}${r.rt != null ? `<span class="rt ${rtClass(r.rt)}">(${r.rt}%)</span>` : ''}</td>
-      <td>${esc(r.nsq || '')}</td>
-      <td class="num">${r.uf ?? ''}</td>
-      <td><span class="kd ${esc(r.kd)}">${esc(r.kd)}</span></td>
-      <td>${esc(r.u3 || r.u2 || '')}</td>
-      <td class="num">${r.ba ?? ''}</td>
-      <td class="num">${r.la ?? ''}</td>
-      <td>${esc(r.bs || '')}</td>
-      <td>${esc(r.be || '')}</td>
-      <td>${r.pvo ? '<span class="pvo-badge">수의계약</span>' : esc(r.st || '')}</td>
-      <td class="num">${r.dup ?? ''}</td>
-    </tr>`).join('');
+  $('lcnt').textContent = `${VIEW.length.toLocaleString('ko-KR')}건`;
+  if (!VIEW.length) { $('cards').innerHTML = ''; $('more').innerHTML = '<div class="empty">조건에 맞는 물건이 없습니다.</div>'; return; }
+  $('cards').innerHTML = VIEW.slice(0, shown).map(cardHtml).join('');
   $('more').innerHTML = VIEW.length > shown
     ? `<button class="btn" onclick="shown+=${PAGE};renderTable()">더 보기 (${(VIEW.length - shown).toLocaleString('ko-KR')}건 남음)</button>` : '';
 }
 
 function selectRow(id, fly = true) {
   selId = id;
-  document.querySelectorAll('#tbody tr.sel').forEach(t => t.classList.remove('sel'));
+  document.querySelectorAll('#cards .card.sel').forEach(t => t.classList.remove('sel'));
   const idx = VIEW.findIndex(r => r.id === id);
   if (idx >= shown) { shown = Math.ceil((idx + 1) / PAGE) * PAGE; renderTable(); }
-  const tr = document.querySelector(`#tbody tr[data-id="${CSS.escape(id)}"]`);
+  const tr = document.querySelector(`#cards .card[data-id="${CSS.escape(id)}"]`);
   if (tr) { tr.classList.add('sel'); if (!fly) tr.scrollIntoView({ block:'center', behavior:'smooth' }); }
   if (fly) {
     const m = markers.get(id), r = ALL.find(x => x.id === id);
@@ -571,13 +683,11 @@ document.querySelectorAll('[data-preset]').forEach(c => c.addEventListener('clic
   c.classList.toggle('on', preset.has(k));
   applyFilters();
 }));
-$('thead').addEventListener('click', e => {
-  const th = e.target.closest('th'); if (!th) return;
-  const k = th.dataset.k;
-  sortDir = sortKey === k ? -sortDir : 1; sortKey = k;
-  VIEW = sortList(VIEW); renderTable();
+$('sortSel').addEventListener('change', e => {
+  const [k, d] = e.target.value.split(':'); sortKey = k; sortDir = +d;
+  VIEW = sortList(VIEW); shown = PAGE; renderTable();
 });
-$('tbody').addEventListener('click', e => { const tr = e.target.closest('tr'); if (tr) selectRow(tr.dataset.id); });
+$('cards').addEventListener('click', e => { const c = e.target.closest('.card'); if (c) selectRow(c.dataset.id); });
 $('mapOnlyBtn').addEventListener('click', () => { mapOnly = !mapOnly; $('mapOnlyBtn').classList.toggle('on', mapOnly); applyFilters(false); });
 $('csvBtn').addEventListener('click', downloadCsv);
 // 상세 필터: 넓은 화면은 펼친 채, 좁은 화면은 접은 채 시작
@@ -590,6 +700,7 @@ $('resetBtn').addEventListener('click', () => {
   ['sdSel','sggSel','stSel'].forEach(id => $(id).value = '');
   $('noShare').checked = $('noBatch').checked = false;
   sel.kd.clear(); sel.u2.clear(); preset.clear(); types.clear(); rateMax = null;
+  $('sortSel').value = 'bs:1'; sortKey = 'bs'; sortDir = 1;
   showPvo = false; $('pvoChip').classList.remove('on');
   document.querySelectorAll('[data-preset],[data-type],[data-rate]').forEach(c => c.classList.remove('on'));
   renderUsePanel();
