@@ -32,7 +32,7 @@ KAKAO_KEY = '665c3a3b10292afb05411a6cd25599da'
 PHOTO_DIR = os.path.join(HERE, 'photos')          # 받은 대표사진 (작게 줄인 것)
 NOPHOTO_PATH = os.path.join(HERE, 'nophoto.json')  # 사진이 없던 사건 (2주 뒤 다시 확인)
 PHOTO_BUDGET = int(os.environ.get('PHOTO_BUDGET_MIN', '150'))   # 한 번 실행에 사진 받는 최대 시간(분)
-PHOTO_DELAY = 1.0
+PHOTO_DELAY = 2.5               # 상세정보 요청 사이 쉬는 시간 — 너무 빠르면 법원이 IP를 잠시 막음
 PHOTO_W = 240                                      # 저장할 사진 가로 크기(px)
 DETAIL_URL = BASE + '/pgj/pgj15B/selectAuctnCsSrchRslt.on'
 KST = timezone(timedelta(hours=9))
@@ -290,7 +290,7 @@ def collect_photos(items):
             res = court_detail(court, cs, bo, ms)
             errs = 0
         except Blocked as e:
-            log(f'  {e} → 상세정보 받기 중단')
+            log(f'  {e} → 상세정보 받기 중단 (보통 잠시 뒤 풀립니다. 몇 시간 뒤 사진더받기.bat 을 다시 실행하세요)')
             break
         except Exception as e:  # noqa: BLE001
             errs += 1
@@ -323,6 +323,7 @@ def collect_photos(items):
                 none += 1
         if n % 100 == 0:
             log(f'  상세 {n}/{len(cases)}건 확인 (사진 받음 {got}, 사진 없음 {none})')
+            time.sleep(30)                          # 100건마다 30초 쉬기
             json.dump(nophoto, open(NOPHOTO_PATH, 'w', encoding='utf-8'))
             json.dump(rights, open(RIGHTS_PATH, 'w', encoding='utf-8'), ensure_ascii=False)
         time.sleep(PHOTO_DELAY)
@@ -813,9 +814,38 @@ def set_token():
     return False
 
 
+LOCK_PATH = os.path.join(HERE, '실행중.lock')
+
+
+def take_lock():
+    """수집기가 두 개 동시에 돌면 법원 사이트에 요청이 두 배로 가서 차단됨 → 하나만 돌게"""
+    try:
+        if os.path.exists(LOCK_PATH) and time.time() - os.path.getmtime(LOCK_PATH) < 5 * 3600:
+            pid = open(LOCK_PATH, encoding='utf-8').read().strip()
+            alive = True
+            try:
+                import subprocess
+                out = subprocess.run(['tasklist', '/FI', f'PID eq {pid}'], capture_output=True, text=True, timeout=20).stdout
+                alive = pid and pid in out
+            except Exception:  # noqa: BLE001
+                pass
+            if alive:
+                return False
+        with open(LOCK_PATH, 'w', encoding='utf-8') as f:
+            f.write(str(os.getpid()))
+        import atexit
+        atexit.register(lambda: os.path.exists(LOCK_PATH) and os.remove(LOCK_PATH))
+    except OSError:
+        pass
+    return True
+
+
 def main():
     if '--set-token' in sys.argv:
         sys.exit(0 if set_token() else 1)
+    if not take_lock():
+        log('다른 수집 창이 이미 돌고 있어서 이번 실행은 건너뜁니다 (동시에 돌면 법원이 IP를 막습니다)')
+        return
     local_only = '--local' in sys.argv
     conf = load_conf()
     if not local_only and not conf.get('github_token'):
