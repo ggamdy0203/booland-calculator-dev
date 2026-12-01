@@ -175,6 +175,7 @@ const won = v => (v == null || v === '') ? '-' : Number(v).toLocaleString('ko-KR
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const WEEK = ['일','월','화','수','목','금','토'];
 const dayOf = d => { const t = new Date(d + 'T00:00:00'); return isNaN(t) ? '' : WEEK[t.getDay()]; };
+const SD_ALIAS = { '강원도':'강원특별자치도', '전라북도':'전북특별자치도' };   // 옛 시도 이름 통일
 const SOFT_SP = new Set(['일괄', '농지취득', '재매각', '공유자우선매수']);   // 주의 정도가 낮은 표시
 
 let ALL = [], VIEW = [], shown = PAGE, sortKey = 'dt', sortDir = 1, selId = null, mapOnly = false, preset = new Set();
@@ -265,7 +266,7 @@ async function loadFile(date) {
   const today = new Date().toISOString().slice(0,10);
   // 매각기일이 이미 지난 물건은 숨김 (주중에 지난 기일)
   ALL = d.items.filter(x => !x.dt || x.dt >= today)
-    .map(x => ({ ...x, _s: `${x.cs} ${x.nm} ${x.ct} ${x.dp || ''} ${x.u3 || ''}`.toLowerCase() }));
+    .map(x => ({ ...x, sd: SD_ALIAS[x.sd] || x.sd, _s: `${x.cs} ${x.nm} ${x.ct} ${x.dp || ''} ${x.u3 || ''}`.toLowerCase() }));
   $('notice').style.display = d.source === 'sample' ? '' : 'none';
   $('notice').innerHTML = '🧪 시험용 자료입니다 (법원경매정보 일부 290건). PC 수집기를 설치해 첫 수집이 끝나면 전국 물건으로 바뀝니다.';
   buildOptions();

@@ -294,7 +294,7 @@ def build(raw):
         hh = f.get('maeHh1') or ''
         it = {
             'id': key, 'cs': cs, 'ct': f.get('jiwonNm', ''), 'dp': f.get('jpDeptNm', ''), 'tel': f.get('tel', ''),
-            'nm': nm, 'sd': f.get('hjguSido', ''), 'sgg': f.get('hjguSigu', ''), 'emd': f.get('hjguDong', ''),
+            'nm': nm, 'sd': {'강원도': '강원특별자치도', '전라북도': '전북특별자치도'}.get(f.get('hjguSido', ''), f.get('hjguSido', '')), 'sgg': f.get('hjguSigu', ''), 'emd': f.get('hjguDong', ''),
             'u2': u2, 'u3': u3, 'ap': ap, 'mn': mn,
             'rt': round(mn * 100 / ap) if ap and mn is not None else None,
             'uf': num(f.get('yuchalCnt')) or 0,
