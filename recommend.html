@@ -281,7 +281,11 @@
         <div class="span-all"><label>🔒 컨설팅에서 알려 드리는 것 (한 줄에 하나)</label><textarea data-k="teaser" style="min-height:70px"></textarea></div>
         <div class="span-all"><label>컨설팅 신청 링크 (카페 게시판·오픈채팅·신청서 주소)</label><input data-k="ctaLink" placeholder="https://cafe.naver.com/..."></div>
         <div class="span-all"><label>입찰 전략 · 예상 낙찰가 의견 <span style="color:var(--muted)">(상세형에만 들어감)</span></label><textarea data-k="strategy"></textarea></div>
-        <div class="span-all"><label>입지 <span style="color:var(--muted)">(표준·상세형에 들어감, 2문장 안팎)</span></label><textarea data-k="locationText"></textarea></div>
+        <div class="span-all"><div style="display:flex;justify-content:space-between;align-items:center"><label style="margin:0">입지 — 주요 시설까지 걸리는 시간 <span style="color:var(--muted)">(거리 m를 넣으면 도보 시간 자동 계산)</span></label>
+          <span style="display:flex;gap:4px"><button onclick="placesFromText()" title="아래 입지 글에서 거리를 찾아 표로">글에서 뽑기</button><button onclick="addRow('places')">+ 시설 추가</button></span></div>
+          <table class="edit" style="margin-top:6px"><thead><tr><th>시설 (정식 이름)</th><th style="width:110px">거리(m)</th><th style="width:110px">걸리는 시간(분)</th><th></th></tr></thead><tbody id="tb-places"></tbody></table></div>
+        <div class="span-all"><label>기타 도보 10분 거리 안 생활시설</label><input data-k="placesEtc" placeholder="효성병원, 수영사적공원, 상가 밀집, 학원가"></div>
+        <div class="span-all"><label>입지 메모 글 <span style="color:var(--muted)">(상세형에만 들어감)</span></label><textarea data-k="locationText"></textarea></div>
         <div class="span-all"><label>컨설팅 안내 문구</label><textarea data-k="closing"></textarea></div>
         <div class="span-all"><label>하단 고지문</label><textarea data-k="disclaimer"></textarea></div>
       </div>
@@ -335,7 +339,7 @@ const DEFAULTS = {
   disclaimer:'※ 공개 자료를 정리한 참고용 글이며 투자 권유가 아닙니다. 입찰 전 서류와 현장을 반드시 직접 확인하세요.',
   disclaimerLong:'※ 본 글은 법원경매정보 등 공개 자료를 정리한 참고 자료이며, 투자 권유가 아닙니다. 권리관계·시세는 입찰 전 매각물건명세서, 등기부등본, 현장 조사로 반드시 직접 확인하시기 바랍니다. 투자 판단과 그 결과에 대한 책임은 투자자 본인에게 있습니다.'
 };
-let D = {}; let ROWS = {schedule:[], tenants:[], rights:[], photos:[]}; let TRADES = []; let CASE = null;
+let D = {}; let ROWS = {schedule:[], tenants:[], rights:[], photos:[], places:[]}; let TRADES = []; let CASE = null;
 const LS = {
   get:(k,d='')=>{try{return localStorage.getItem(k)??d}catch(e){return d}},
   set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}
@@ -372,13 +376,32 @@ function fillForm(){
   document.querySelectorAll('[data-k]').forEach(el=>{ if(el.type==='checkbox'){ el.checked = D[el.dataset.k]==='Y'; return; } el.value = D[el.dataset.k] ?? ''; if(el.hasAttribute('data-money')) fmtMoneyInput(el); });
   ROWS.photos=ROWS.photos||[]; if(D.photo && !ROWS.photos.length && D.usePhoto!=='N'){ ROWS.photos.push({src:D.photo,cap:'법원 사진'}); D.photo=''; }
   renderPhotos();
-  ROWS.rights=ROWS.rights||[]; renderSchedule(); renderTenants(); renderRights(); calc();
+  ROWS.rights=ROWS.rights||[]; ROWS.places=ROWS.places||[]; renderSchedule(); renderTenants(); renderRights(); renderPlaces(); calc();
 }
 function setD(k,v){ D[k]=v; const el=document.querySelector(`[data-k="${k}"]`); if(el){ el.value=v??''; if(el.hasAttribute('data-money')) fmtMoneyInput(el);} }
 
 /* ════════════════ 표(기일·임차인) ════════════════ */
-function rerow(t){ t==='schedule'?renderSchedule(): t==='rights'? renderRights() : renderTenants(); }
-function addRow(t){ ROWS[t]=ROWS[t]||[]; ROWS[t].push(t==='schedule'?{date:'',minPrice:'',result:''}: t==='rights'? {date:'',type:'',holder:'',amount:'',status:''} :{name:'',moveIn:'',fixed:'',deposit:'',rent:'',demand:'Y',demandDate:'',note:''}); rerow(t); render(); }
+function rerow(t){ t==='schedule'?renderSchedule(): t==='rights'? renderRights() : t==='places'? renderPlaces() : renderTenants(); }
+/* 입지: 도보 분당 약 67m(시속 4km), 20분 넘으면 차량(분당 약 500m) */
+function travel(p){ const mins=n(p.min), m=n(p.m);
+  if(mins) return {mode: mins>20&&!p.walk?'차량':'도보', v: mins};
+  if(!m) return null;
+  const w=Math.max(1,Math.round(m/67)); return w<=20? {mode:'도보',v:w} : {mode:'차량',v:Math.max(1,Math.round(m/500))}; }
+function renderPlaces(){ ROWS.places=ROWS.places||[];
+  document.getElementById('tb-places').innerHTML = ROWS.places.map((r,i)=>{ const t=travel(r); return `<tr>
+    <td><input value="${esc(r.name)}" placeholder="부산 3호선 배산역" oninput="updRow('places',${i},'name',this)"></td>
+    <td><input value="${esc(r.m||'')}" placeholder="890" oninput="updRow('places',${i},'m',this);renderPlacesHint(${i})"></td>
+    <td><input value="${esc(r.min||'')}" placeholder="${t&&!n(r.min)?t.mode+' '+t.v:''}" oninput="updRow('places',${i},'min',this)"></td>
+    <td style="width:28px"><button class="x" onclick="delRow('places',${i})">✕</button></td></tr>`; }).join(''); }
+function renderPlacesHint(i){ const r=ROWS.places[i], t=travel(r); const el=document.querySelectorAll('#tb-places tr')[i]?.children[2]?.firstElementChild; if(el) el.placeholder = t&&!n(r.min)? t.mode+' '+t.v:''; }
+// 입지 글에서 「이름(890m)」·「이름 890m」 뽑기
+function placesFromText(){
+  const t=String(D.locationText||''); const out=[]; const re=/([가-힣A-Za-z0-9·\s]{2,24}?)\s*\(?\s*(?:약\s*)?([\d,.]+)\s*(m|km|미터)\)?/g; let m;
+  while((m=re.exec(t))){ let name=m[1].replace(/^[\s,·와과및]+|[\s,·]+$/g,'').replace(/^(이고|있고|있으며|거리이며|가깝고)\s*/,''); let d=parseFloat(m[2].replace(/,/g,'')); if(/km/.test(m[3])) d*=1000;
+    if(name.length>=2 && d>0 && !/세대|평|대$/.test(name)) out.push({name, m:String(Math.round(d)), min:''}); }
+  if(!out.length) return msg('aiMsg','err','입지 글에서 「이름 890m」 같은 거리를 찾지 못했습니다. 표에 직접 넣어 주세요.');
+  ROWS.places=out.slice(0,6); renderPlaces(); render(); msg('aiMsg','ok',`✔ 입지 글에서 시설 ${ROWS.places.length}곳을 뽑았습니다. 이름을 정식 이름으로 다듬어 주세요.`); }
+function addRow(t){ ROWS[t]=ROWS[t]||[]; ROWS[t].push(t==='schedule'?{date:'',minPrice:'',result:''}: t==='rights'? {date:'',type:'',holder:'',amount:'',status:''} : t==='places'? {name:'',m:'',min:''} :{name:'',moveIn:'',fixed:'',deposit:'',rent:'',demand:'Y',demandDate:'',note:''}); rerow(t); render(); }
 function delRow(t,i){ ROWS[t].splice(i,1); rerow(t); render(); }
 function updRow(t,i,k,el){ let v=el.value; if(k==='minPrice'||k==='deposit'||k==='rent'||k==='amount'){ fmtMoneyInput(el); v=el.value; } ROWS[t][i][k]=v; if(t==='tenants') updateOpposable(i); calc(); }
 function renderRights(){
@@ -496,6 +519,16 @@ function autoTitle(){
   return `[${D.postType||'추천물건'}] ${loc} ${bn||D.usage||''}${py}${fail}`.replace(/\s+/g,' ').trim();
 }
 /* 난이도 자동 판단 */
+function placesBlock(){
+  const rows=(ROWS.places||[]).filter(p=>p.name && travel(p));
+  if(!rows.length && !D.placesEtc) return '';
+  const TDL='padding:9px 12px;border-bottom:1px solid #eef0f3;font-size:15px;color:#1f2937;word-break:keep-all;';
+  const TDR='padding:9px 12px;border-bottom:1px solid #eef0f3;font-size:15px;text-align:left;white-space:nowrap;';
+  let h = rows.length? `<table style="width:100%;border-collapse:collapse;border-top:2px solid #1b2340;">${rows.map(p=>{ const t=travel(p);
+      return `<tr><td style="${TDL}width:58%;">${esc(p.name)}</td><td style="${TDR}"><span style="color:#6b7280;">${t.mode} 약</span> <b style="color:${t.mode==='도보'&&t.v<=10?'#1a56db':'#1f2937'};font-size:16px;">${t.v}분</b></td></tr>`; }).join('')}</table>` : '';
+  if(D.placesEtc) h += `<p style="font-size:14.5px;color:#374151;margin:8px 0 0;line-height:1.6;word-break:keep-all;"><b style="color:#1b2340;">기타 도보 10분 거리 내</b> ${esc(D.placesEtc)}</p>`;
+  return h;
+}
 function gainBox(){
   if(R.gapBest==null) return '';
   const red='#dc2626', mk=n(D.marketPrice), mn=n(D.minPrice);
@@ -663,7 +696,7 @@ function renderShort(mode){
   }
   const gb=gainBox();
   if(pts.length||gb){ h += `${SPC}<p style="${H}">${STD?"":"💡 "}이 물건, 왜 볼 만할까?</p>` + gb + pts.map(x=>`<p style="${P}">✔ ${esc(x)}</p>`).join(''); }
-  if(STD && D.locationText){ h += `${SPC}<p style="${H}">${STD?"":"📍 "}입지</p><p style="${P}">${esc(D.locationText).replace(/\n/g,'<br>')}</p>`; }
+  if(STD){ const pb=placesBlock(); if(pb) h += `${SPC}<p style="${H}">입지</p>${pb}`; else if(D.locationText) h += `${SPC}<p style="${H}">입지</p><p style="${P}">${esc(D.locationText).replace(/\n/g,'<br>')}</p>`; }
   h += `${SPC}<p style="${H}">${STD?"":"🚦 "}난이도 한눈에</p>
     <table style="width:100%;border-collapse:collapse;">
       <tr><td style="padding:8px 4px;font-size:15px;border:none;width:33%;text-align:center;">권리분석<br><b>${LV(L.right)}</b></td>
@@ -738,7 +771,7 @@ function render(){
     ${tsel.map(t=>`<tr><td style="${S.td}">${t.ym}</td><td style="${S.td}">${esc(t.name)}</td><td style="${S.td}">${t.area}㎡</td><td style="${S.td}">${esc(t.floor)}</td><td style="${S.td}">${eok(t.price)}</td></tr>`).join('')}</table>
     <p style="font-size:12px;color:#94a3b8;margin:2px 0;">출처: 국토교통부 실거래가 공개시스템</p>`;
   }
-  if(D.locationText) h += `<p style="${S.p}"><b>📍 입지</b><br>${esc(D.locationText).replace(/\n/g,'<br>')}</p>`;
+  { const pb=placesBlock(); if(pb||D.locationText) h += `<p style="${S.p}"><b>📍 입지</b></p>${pb}${D.locationText?`<p style="${S.p}">${esc(D.locationText).replace(/\n/g,'<br>')}</p>`:''}`; }
 
   // 5. 수익률
   h += `<div style="${S.h2}">5. 예상 낙찰가 · 투자금</div><table style="${S.table}">
@@ -918,7 +951,7 @@ function buildPrompt(){
 - 「실거래 시세 − 최저가 − 인수 보증금」 시세차익은 화면이 따로 크게 계산해 보여 주므로 points에서 차익을 계산하지 않는다.
 - points: 정확히 3개, 각 30자 안팎. 숫자 하나씩 넣어 구체적으로 (예: "같은 평형 실거래 대비 70% 수준").
 - risks: 2~3개(중요한 순), 각 30자 안팎. 위험이 무엇인지만 쓰고 해결책은 쓰지 않는다 (예: "선순위 임차권 1.4억 — 인수 여부가 관건").
-- locationText는 2문장 이내로 역·학교·생활시설을 거리와 함께 쓴다. strategy는 컨설팅 회원용 상세 글에만 쓰이므로 3문장 이내로 쓴다.
+- 입지는 places에 시설마다 정식 이름(학교는 「○○초등학교」처럼 줄이지 않음, 역은 노선 포함)과 거리(m)를 넣는다. 걸리는 시간은 화면이 계산한다. 자료에 거리가 없으면 넣지 않는다. placesEtc에는 도보 10분 안 생활시설을 묶어 쓴다. locationText는 2문장 이내로 쓴다. strategy는 컨설팅 회원용 상세 글에만 쓰이므로 3문장 이내로 쓴다.
 - 서류끼리 내용이 다르면 risks 대신 strategy 끝에 한 문장으로 적는다.
 
 [물건 자료]
@@ -947,7 +980,9 @@ ${(D.rawText||'(없음)').slice(0,12000)}
  "points":["볼 만한 이유 정확히 3개, 각 30자 안팎"],
  "risks":["꼭 확인할 것 정확히 2개, 각 30자 안팎"],
  "strategy":"3문장 이내",
- "locationText":"3문장 이내"
+ "locationText":"3문장 이내",
+ "places":[{"name":"부산 3호선 배산역","m":"890"}],
+ "placesEtc":"효성병원, 수영사적공원, 상가 밀집"
 }`;
 }
 async function copyPrompt(){ await navigator.clipboard.writeText(buildPrompt()); msg('aiMsg','ok','✔ 프롬프트를 복사했습니다. Claude 대화창에 붙여넣고 (캡처가 있으면 함께 첨부), 받은 JSON을 아래 칸에 붙여넣으면 자동으로 채워집니다.<br><textarea id="aiPaste" placeholder="Claude가 준 JSON 붙여넣기" style="margin-top:6px"></textarea><button style="margin-top:6px" onclick="applyAI(document.getElementById(\'aiPaste\').value)">적용</button>'); }
@@ -1014,7 +1049,9 @@ const RECO_TOOL={name:'fill_reco', description:'경매 물건 자료를 정리�
     points:{type:'array',items:STR,description:'볼 만한 이유 정확히 3개, 각 30자 안팎'},
     risks:{type:'array',items:STR,description:'꼭 확인할 것 2~3개(중요한 순), 각 30자 안팎, 해결책 없이'},
     strategy:{type:'string',description:'예상 낙찰가 범위와 입찰 전략 3문장 이내 (상세형용)'},
-    locationText:{type:'string',description:'입지 2문장 이내, 숫자(거리·역 이름) 위주'}
+    locationText:{type:'string',description:'입지 2문장 이내 (상세형용 메모)'},
+    places:{type:'array', description:'주요 시설 3~5곳: 가까운 지하철역(노선 포함)·초등학교·중학교·고등학교 우선', items:{type:'object', properties:{name:{type:'string',description:'정식 이름. 예: 부산 3호선 배산역, 배산초등학교, 부산남일고등학교'}, m:{type:'string',description:'직선 또는 도보 거리(m) 숫자'}}}},
+    placesEtc:{type:'string',description:'도보 10분 거리 안의 기타 생활시설을 쉼표로 (병원·공원·상가·학원가 등), 25자 안팎'}
   }, required:['fields','oneLine','points','risks','strategy','locationText']}};
 function applyAI(txt){
   try{
@@ -1059,6 +1096,9 @@ function applyAI(txt){
     if(o.risks) setD('risks',[].concat(o.risks).join('\n'));
     if(o.strategy) setD('strategy',o.strategy);
     if(o.locationText) setD('locationText',o.locationText);
+    const PL=o.places||f.places, PE=o.placesEtc||f.placesEtc;
+    if(Array.isArray(PL)&&PL.length&&(OVERWRITE||!(ROWS.places||[]).length)){ ROWS.places=PL.filter(x=>x&&x.name).slice(0,6).map(x=>({name:String(x.name).trim(),m:n(x.m)?String(Math.round(n(x.m))):'',min:''})); renderPlaces(); filled.push('입지'); }
+    if(PE && (OVERWRITE||!D.placesEtc)) setD('placesEtc', PE);
     fillForm();
     msg(AI_MSG,'ok','✔ 정리했습니다. 숫자·날짜·권리관계를 원본과 꼭 대조하고 해설을 다듬어 주세요.'+(filled.length?` (자동으로 채운 항목 ${filled.length}개)`:''));
     AI_MSG='aiMsg'; OVERWRITE=false;
@@ -1297,7 +1337,7 @@ function saveDraft(){
 function loadDraft(){ const k=document.getElementById('draftSel').value; const d=drafts()[k]; if(!d) return; if(!guardAI()) return; D=d.D; ROWS=d.ROWS; TRADES=d.TRADES||[]; fillForm(); renderTrades(); }
 function deleteDraft(){ const k=document.getElementById('draftSel').value; if(!k||!confirm(`「${k}」을 삭제할까요?`)) return; const ds=drafts(); delete ds[k]; LS.set('bl_reco_drafts',JSON.stringify(ds)); refreshDrafts(); }
 function newDraft(){ if(!guardAI()) return false; resetDraft(); return true; }
-function resetDraft(){ PENDING_AI=null; D={...DEFAULTS}; ROWS={schedule:[],tenants:[],rights:[],photos:[]}; TRADES=[]; CASE=null; document.getElementById('itemSel').style.display='none'; fillForm(); renderTrades(); }
+function resetDraft(){ PENDING_AI=null; D={...DEFAULTS}; ROWS={schedule:[],tenants:[],rights:[],photos:[],places:[]}; TRADES=[]; CASE=null; document.getElementById('itemSel').style.display='none'; fillForm(); renderTrades(); }
 
 /* ════════════════ 설정 ════════════════ */
 function openSettings(){ document.getElementById('setDataKey').value=LS.get('re_api_key'); document.getElementById('setAiKey').value=LS.get('bl_ai_key');
