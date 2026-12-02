@@ -121,6 +121,25 @@
     </div>
   </div>
 
+  <!-- 사진 -->
+  <div class="card">
+    <div class="card-h">📷 물건 사진 <span style="font-weight:400;font-size:11px">첫 사진이 글 맨 위·대표 이미지에 크게 들어갑니다 (최대 4장)</span></div>
+    <div class="card-b">
+      <div id="phDrop" tabindex="0" style="border:2px dashed #fcd34d;border-radius:10px;padding:12px;text-align:center;background:#fffbeb;cursor:pointer;outline:none"
+           onclick="document.getElementById('phIn').click()">
+        <b style="color:#b45309">🖼 사진 선택 · 끌어다 놓기 · 이 칸을 누른 뒤 Ctrl+V</b>
+        <div class="hint" style="margin-top:3px">감정평가서·현황조사 사진, 직접 찍은 임장 사진, 지도 캡처 등. 캡처 도구(Win+Shift+S)로 잘라서 붙여넣으면 편합니다.</div>
+      </div>
+      <input type="file" id="phIn" accept="image/*" multiple style="display:none" onchange="addPhotos(this.files);this.value=''">
+      <div id="phList" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="gold" onclick="makeCover()">🎨 대표 이미지 만들기</button>
+        <span class="hint" style="margin:0">사진 위에 단지명·핵심 숫자를 얹은 부랜드 표지 이미지 — 카페 글 맨 위에 올리면 목록 썸네일이 됩니다.</span>
+      </div>
+      <div class="msg" id="phMsg"></div>
+    </div>
+  </div>
+
   <!-- 1. 기본정보 -->
   <div class="card">
     <div class="card-h">② 물건 기본정보</div>
@@ -214,7 +233,6 @@
       <div class="msg" id="tradeMsg"></div>
       <div id="tradeBox" style="max-height:240px;overflow:auto;margin-top:8px"></div>
       <div class="grid" style="margin-top:10px">
-        <div class="span-all" id="photoRow" style="display:none"><label style="display:flex;gap:6px;align-items:center;color:var(--text)"><input type="checkbox" data-k="usePhoto" value="Y" style="width:auto" onchange="D.usePhoto=this.checked?'Y':'';render()"> 법원 물건 사진을 요약카드에 넣기</label></div>
         <div><label>매매 시세 (원)</label><input data-k="marketPrice" data-money></div>
         <div><label>시세 근거</label><input data-k="marketBasis" placeholder="최근 6개월 동일평형 실거래 평균"></div>
         <div><label>전세 시세 (원)</label><input data-k="jeonse" data-money></div>
@@ -316,7 +334,7 @@ const DEFAULTS = {
   disclaimer:'※ 공개 자료를 정리한 참고용 글이며 투자 권유가 아닙니다. 입찰 전 서류와 현장을 반드시 직접 확인하세요.',
   disclaimerLong:'※ 본 글은 법원경매정보 등 공개 자료를 정리한 참고 자료이며, 투자 권유가 아닙니다. 권리관계·시세는 입찰 전 매각물건명세서, 등기부등본, 현장 조사로 반드시 직접 확인하시기 바랍니다. 투자 판단과 그 결과에 대한 책임은 투자자 본인에게 있습니다.'
 };
-let D = {}; let ROWS = {schedule:[], tenants:[], rights:[]}; let TRADES = []; let CASE = null;
+let D = {}; let ROWS = {schedule:[], tenants:[], rights:[], photos:[]}; let TRADES = []; let CASE = null;
 const LS = {
   get:(k,d='')=>{try{return localStorage.getItem(k)??d}catch(e){return d}},
   set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}
@@ -349,7 +367,8 @@ function bindForm(){
 function afterEdit(k){ if(k==='baseRightDate') renderTenants(); calc(); }
 function fillForm(){
   document.querySelectorAll('[data-k]').forEach(el=>{ if(el.type==='checkbox'){ el.checked = D[el.dataset.k]==='Y'; return; } el.value = D[el.dataset.k] ?? ''; if(el.hasAttribute('data-money')) fmtMoneyInput(el); });
-  document.getElementById('photoRow').style.display = D.photo? '':'none';
+  ROWS.photos=ROWS.photos||[]; if(D.photo && !ROWS.photos.length && D.usePhoto!=='N'){ ROWS.photos.push({src:D.photo,cap:'법원 사진'}); D.photo=''; }
+  renderPhotos();
   ROWS.rights=ROWS.rights||[]; renderSchedule(); renderTenants(); renderRights(); calc();
 }
 function setD(k,v){ D[k]=v; const el=document.querySelector(`[data-k="${k}"]`); if(el){ el.value=v??''; if(el.hasAttribute('data-money')) fmtMoneyInput(el);} }
@@ -521,7 +540,7 @@ function renderShort(mode){
        <span style="font-size:13px;color:#6b7280;margin-left:6px;">${esc(D.courtName||'')} ${esc(D.caseNo||'')}</span></p>
     <p style="font-size:22px;font-weight:bold;line-height:1.4;margin:6px 0 4px;color:#111827;">${esc(title)}</p>
     ${D.oneLine?`<p style="font-size:17px;color:${color};font-weight:bold;margin:2px 0 12px;">${esc(D.oneLine)}</p>`:''}
-    ${D.photo&&D.usePhoto==='Y'?`<img src="${esc(D.photo)}" crossorigin="anonymous" style="width:100%;max-height:320px;object-fit:cover;border-radius:8px;margin:4px 0 10px;" alt="물건 사진">`:''}
+    ${photoBlock()}
     <table style="width:100%;border-collapse:collapse;background:#f8fafc;border-radius:10px;margin:8px 0 4px;">
       <tr><td style="${cellL}">감정가</td><td style="${cellL}">최저가</td><td style="${cellL}">${market?'시세 대비':'최저가율'}</td><td style="${cellL}">매각기일</td></tr>
       <tr><td style="${cellV}">${wonShort(apr)}</td><td style="${cellV}color:#dc2626;">${wonShort(min)}</td>
@@ -644,7 +663,7 @@ function render(){
   h += `<div id="sumCard" style="border:2px solid ${typeColor};border-radius:12px;padding:18px;background:#fff;">
     <div style="display:inline-block;background:${typeColor};color:#fff;font-weight:bold;font-size:13px;padding:3px 10px;border-radius:5px;">${esc(D.postType||'추천물건')}</div>
     <div style="font-size:20px;font-weight:bold;margin:10px 0 4px;">${esc(title)}</div>
-    ${D.photo&&D.usePhoto==='Y'?`<img src="${esc(D.photo)}" crossorigin="anonymous" style="width:100%;max-height:340px;object-fit:cover;border-radius:8px;margin:6px 0 10px;" alt="물건 사진">`:''}
+    ${photoBlock()}
     ${D.oneLine?`<div style="font-size:15px;color:#475569;margin-bottom:10px;">${esc(D.oneLine)}</div>`:''}
     <table style="${S.table}">
       <tr><th style="${S.th}">사건번호</th><td style="${S.td}">${esc(D.courtName||'')} ${esc(D.caseNo||'')}</td><th style="${S.th}">매각기일</th><td style="${S.td}"><b>${esc(D.saleDate||'-')}</b></td></tr>
@@ -1061,7 +1080,7 @@ window.receiveListing = function(r, photo){
   let bn=''; const pm=String(r.nm||'').match(/\(([^)]*)\)\s*$/); if(pm){ const parts=pm[1].split(','); if(parts.length>1) bn=parts.slice(1).join(',').trim(); }
   if(!bn){ const am=String(r.nm||'').match(/\d+(?:-\d+)?\s+(.+)$/); if(am) bn=am[1].replace(/\(.*\)/,'').replace(/\s*(제?\s*[\d가-힣]*동)?\s*(제?\s*\d+층)?\s*(제?\s*[\d가-힣]+호)\s*$/,'').trim(); }
   if(bn && !/^\d/.test(bn)) m.buildingName=bn;
-  Object.assign(D,m); D.photo=photo||''; D.usePhoto=photo?'Y':'';
+  Object.assign(D,m); D.photo=''; ROWS.photos = photo? [{src:photo,cap:'법원 사진'}] : [];
   fillForm(); lookupAddr(false);
   msg('capMsg','ok',`✔ 경매 물건 탭에서 ${esc(r.ct||'')} ${esc(r.cs||'')}을(를) 불러왔습니다. 기일 이력의 지난 날짜·임차인 내역은 이 물건의 캡처·PDF를 올려 [올린 자료로 자동 정리]를 누르면 채워집니다.${IMGS.length?'<br>⚠️ 전에 올려 둔 자료 '+IMGS.length+'개가 남아 있습니다. 이 물건 자료가 아니면 [올린 자료 모두 지우기]를 눌러 주세요.':''}`);
   window.scrollTo(0,0);
@@ -1110,9 +1129,91 @@ async function copyRich(){
     const rng=document.createRange(); rng.selectNodeContents(document.getElementById('preview'));
     const s=getSelection(); s.removeAllRanges(); s.addRange(rng); document.execCommand('copy'); s.removeAllRanges();
   }
-  msg('copyMsg','ok','✔ 복사했습니다. 네이버 카페·프리미엄콘텐츠 글쓰기 화면에서 Ctrl+V 하세요. (제목: '+esc(D.title||((D.format||'std')!=='full'?'['+(D.postType||'추천물건')+'] '+shortTitle():autoTitle()))+')');
+  msg('copyMsg','ok','✔ 복사했습니다. 네이버 카페·프리미엄콘텐츠 글쓰기 화면에서 Ctrl+V 하세요.'+((ROWS.photos||[]).length?' 사진이 안 붙으면 [🎨 대표 이미지]를 내려받아 [사진] 버튼으로 올려 주세요.':'')+' (제목: '+esc(D.title||((D.format||'std')!=='full'?'['+(D.postType||'추천물건')+'] '+shortTitle():autoTitle()))+')');
 }
 async function copyText(){ await navigator.clipboard.writeText(document.getElementById('preview').innerText); msg('copyMsg','ok','✔ 텍스트만 복사했습니다.'); }
+/* ════════════════ 물건 사진 ════════════════ */
+function photoBlock(){
+  const ph=(ROWS.photos||[]); if(!ph.length) return '';
+  const cap=c=> c? `<p style="font-size:12.5px;color:#6b7280;text-align:center;margin:3px 0 0;">${esc(c)}</p>`:'';
+  let h=`<img src="${esc(ph[0].src)}" style="width:100%;max-height:420px;object-fit:cover;border-radius:8px;margin:8px 0 0;display:block;" alt="${esc(ph[0].cap||'물건 사진')}">${cap(ph[0].cap)}`;
+  const rest=ph.slice(1,4);
+  if(rest.length){ h+=`<table style="width:100%;border-collapse:collapse;margin:6px 0 4px;"><tr>${rest.map(p=>`<td style="padding:3px;border:none;vertical-align:top;width:${Math.floor(100/rest.length)}%;"><img src="${esc(p.src)}" style="width:100%;height:150px;object-fit:cover;border-radius:6px;display:block;" alt="${esc(p.cap||'물건 사진')}">${cap(p.cap)}</td>`).join('')}</tr></table>`; }
+  return h+'<p style="margin:0;line-height:1;">&nbsp;</p>';
+}
+function renderPhotos(){
+  const ph=ROWS.photos||[];
+  document.getElementById('phList').innerHTML = ph.map((p,i)=>`<div style="width:150px">
+    <div style="position:relative"><img src="${esc(p.src)}" style="width:150px;height:100px;object-fit:cover;border-radius:6px;border:${i===0?'3px solid #f59e0b':'1px solid var(--border)'};display:block">
+      ${i===0?'<span style="position:absolute;left:4px;top:4px;background:#f59e0b;color:#fff;font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px">대표</span>':''}
+      <button class="x" style="position:absolute;top:2px;right:2px;background:#fff;border-radius:4px" onclick="ROWS.photos.splice(${i},1);renderPhotos();render()">✕</button></div>
+    <div style="display:flex;gap:3px;margin-top:4px">
+      <input value="${esc(p.cap||'')}" placeholder="설명 (선택)" style="padding:4px 6px;font-size:11.5px" oninput="ROWS.photos[${i}].cap=this.value;render()">
+      ${i>0?`<button style="padding:3px 6px;font-size:11px" title="대표로" onclick="const x=ROWS.photos.splice(${i},1)[0];ROWS.photos.unshift(x);renderPhotos();render()">★</button>`:''}
+    </div></div>`).join('');
+}
+function shrinkPhoto(file){ return new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>{ const im=new Image(); im.onload=()=>{
+    const MAX=1400, sc=Math.min(1, MAX/Math.max(im.width,im.height)); const cv=document.createElement('canvas');
+    cv.width=Math.round(im.width*sc); cv.height=Math.round(im.height*sc); const g=cv.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,cv.width,cv.height); g.drawImage(im,0,0,cv.width,cv.height);
+    res(cv.toDataURL('image/jpeg',0.82)); }; im.onerror=rej; im.src=fr.result; }; fr.onerror=rej; fr.readAsDataURL(file); }); }
+async function addPhotos(files){
+  ROWS.photos=ROWS.photos||[];
+  for(const f of [...files]){ if(!f.type.startsWith('image/')) continue; if(ROWS.photos.length>=4){ msg('phMsg','err','사진은 4장까지 넣을 수 있습니다.'); break; }
+    try{ ROWS.photos.push({src:await shrinkPhoto(f),cap:''}); }catch(e){} }
+  renderPhotos(); render();
+}
+(function initPhotoDrop(){ const d=document.getElementById('phDrop');
+  d.addEventListener('dragover',e=>{e.preventDefault();d.style.background='#fef3c7'});
+  d.addEventListener('dragleave',()=>d.style.background='#fffbeb');
+  d.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();d.style.background='#fffbeb';addPhotos(e.dataTransfer.files)});
+  d.addEventListener('paste',e=>{ const fs=[...(e.clipboardData?.items||[])].filter(it=>it.type.startsWith('image/')).map(it=>it.getAsFile()); if(fs.length){ e.preventDefault(); e.stopPropagation(); addPhotos(fs); } });
+})();
+function loadImg(src){ return new Promise((res,rej)=>{ const im=new Image(); im.crossOrigin='anonymous'; im.onload=()=>res(im); im.onerror=rej; im.src=src; }); }
+async function makeCover(){
+  const W=1200, H=900, NAVY='#1b2340', ORG='#f59e0b';
+  const cv=document.createElement('canvas'); cv.width=W; cv.height=H; const g=cv.getContext('2d');
+  const F=(w,sz)=>`${w} ${sz}px "Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif`;
+  g.fillStyle=NAVY; g.fillRect(0,0,W,H);
+  const ph=(ROWS.photos||[])[0];
+  if(ph){ try{ const im=await loadImg(ph.src); const sc=Math.max(W/im.width,H/im.height); const iw=im.width*sc, ih=im.height*sc; g.drawImage(im,(W-iw)/2,(H-ih)/2,iw,ih); }catch(e){} }
+  else { g.fillStyle='rgba(245,158,11,.08)'; for(let x=-H;x<W;x+=60){ g.save(); g.translate(x,0); g.rotate(Math.PI/4); g.fillRect(0,0,18,H*2); g.restore(); } }
+  // 위·아래 어둡게
+  let gr=g.createLinearGradient(0,0,0,H); gr.addColorStop(0,'rgba(27,35,64,.55)'); gr.addColorStop(.35,'rgba(27,35,64,.05)'); gr.addColorStop(.55,'rgba(27,35,64,.35)'); gr.addColorStop(1,'rgba(20,26,48,.96)');
+  g.fillStyle=gr; g.fillRect(0,0,W,H);
+  // 배지
+  const badge=D.postType||'추천물건'; g.font=F('bold',30); const bw=g.measureText(badge).width+40;
+  g.fillStyle=(D.postType||'').includes('컨설팅')?'#7c3aed':ORG; roundRect(g,48,44,bw,54,10); g.fill();
+  g.fillStyle='#fff'; g.textBaseline='middle'; g.fillText(badge,68,72);
+  g.font=F('600',26); g.fillStyle='rgba(255,255,255,.92)'; g.fillText(`${D.courtName||''} ${D.caseNo||''}`.trim(), 48+bw+18, 72);
+  // 제목 (지역 + 단지)
+  const loc=(D.address||'').replace(/(광역시|특별시|특별자치시|특별자치도)/,'').split(' ').slice(0,3).join(' ');
+  const bn=(D.buildingName||'').replace(/\s*(제?\s*[\d가-힣()]*동(\(.*?\))?)?\s*(제?\s*\d+층)?\s*(제?\s*\d+호)\s*$/,'').replace(/\s*\d+동\(.*\)$/,'').trim();
+  const py=n(D.area)? `${(n(D.area)/3.3058).toFixed(0)}평`:'';
+  g.textBaseline='alphabetic'; g.fillStyle='#fff';
+  g.font=F('600',34); g.fillText(loc, 56, H-330);
+  g.font=F('bold',64); wrapText(g, [bn||D.usage||'', py].filter(Boolean).join(' '), 56, H-258, W-112, 72, 2);
+  if(D.oneLine){ g.font=F('bold',32); g.fillStyle=ORG; wrapText(g, D.oneLine, 56, H-178, W-112, 40, 1); }
+  // 숫자 띠
+  const apr=n(D.appraisal), min=n(D.minPrice), mk=n(D.marketPrice);
+  const dd = D.saleDate? (()=>{ const d=new Date(D.saleDate+'T00:00:00'); return isNaN(d)? D.saleDate : `${d.getMonth()+1}.${d.getDate()}(${'일월화수목금토'[d.getDay()]})`; })() : '-';
+  const cells=[['감정가',wonShort(apr),'#fff'],[apr?`최저가 · 감정가 ${Math.round(min/apr*100)}%`:'최저가',wonShort(min),ORG],[mk?'시세 대비':'유찰',mk?Math.round(min/mk*100)+'%':(n(D.failCount)+'회'),ORG],['매각기일',dd,'#fff']];
+  const y0=H-130, cw=(W-112)/4;
+  g.strokeStyle='rgba(255,255,255,.18)'; g.lineWidth=2; g.beginPath(); g.moveTo(56,y0-12); g.lineTo(W-56,y0-12); g.stroke();
+  cells.forEach(([l,v,c],i)=>{ const x=56+cw*i;
+    g.font=F('600',24); g.fillStyle='rgba(255,255,255,.7)'; g.fillText(l,x,y0+26);
+    g.font=F('bold',i===1?40:38); g.fillStyle=c; g.fillText(v,x,y0+78); });
+  // 브랜드
+  g.font=F('bold',26); g.fillStyle='rgba(255,255,255,.85)'; g.textAlign='right';
+  const author=LS.get('bl_author'); g.fillText(`부랜드${author?' · '+author:''}`, W-48, 72+9); g.textAlign='left';
+  const a=document.createElement('a'); a.download=`대표이미지_${(D.caseNo||'물건').replace(/[\\/:*?"<>|]/g,'')}.png`;
+  try{ a.href=cv.toDataURL('image/png'); a.click(); msg('phMsg','ok','✔ 대표 이미지를 내려받았습니다. 카페 글쓰기에서 [사진] 버튼으로 맨 위에 올리세요.'); }
+  catch(e){ msg('phMsg','err','✖ 이미지를 만들지 못했습니다 (외부 사진은 다른 사이트 보안 때문에 막힐 수 있습니다 — 사진을 내려받아 다시 올려 주세요).'); }
+}
+function roundRect(g,x,y,w,h,r){ g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r); g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath(); }
+function wrapText(g,text,x,y,maxW,lh,maxLines){ const words=String(text).split(/(\s+)/); let line='', ln=0;
+  for(const w of words){ const t=line+w; if(g.measureText(t).width>maxW && line.trim()){ g.fillText(line.trim(),x,y+ln*lh); ln++; line=w.trimStart(); if(ln>=maxLines){ return; } } else line=t; }
+  if(ln<maxLines && line.trim()){ let t=line.trim(); while(g.measureText(t).width>maxW && t.length>1) t=t.slice(0,-2)+'…'; g.fillText(t,x,y+ln*lh); } }
+
 async function saveCardImage(){
   const el=document.getElementById('sumCard'); if(!window.html2canvas) return msg('copyMsg','err','이미지 도구를 불러오지 못했습니다 (인터넷 연결 확인).');
   const c=await html2canvas(el,{scale:2,backgroundColor:'#ffffff'}); const a=document.createElement('a');
@@ -1128,12 +1229,15 @@ function drafts(){ try{return JSON.parse(LS.get('bl_reco_drafts','{}'))}catch(e)
 function refreshDrafts(){ const ds=drafts(); document.getElementById('draftSel').innerHTML='<option value="">— 저장한 글 —</option>'+Object.keys(ds).sort((a,b)=>ds[b].at.localeCompare(ds[a].at)).map(k=>`<option value="${esc(k)}">${esc(k)}</option>`).join(''); }
 function saveDraft(){
   const name=prompt('저장 이름', `${D.caseNo||'새 글'} ${D.buildingName||''}`.trim()); if(!name) return;
-  const ds=drafts(); ds[name]={at:new Date().toISOString(),D,ROWS,TRADES}; LS.set('bl_reco_drafts',JSON.stringify(ds)); refreshDrafts(); document.getElementById('draftSel').value=name;
+  const ds=drafts(); ds[name]={at:new Date().toISOString(),D,ROWS,TRADES};
+  try{ localStorage.setItem('bl_reco_drafts',JSON.stringify(ds)); }
+  catch(e){ ds[name]={at:new Date().toISOString(),D,ROWS:{...ROWS,photos:[]},TRADES}; try{ localStorage.setItem('bl_reco_drafts',JSON.stringify(ds)); alert('브라우저 저장 공간이 부족해 사진은 빼고 저장했습니다. 사진까지 보관하려면 [JSON 저장]을 쓰세요.'); }catch(e2){ alert('저장 공간이 부족합니다. 안 쓰는 저장 글을 지우거나 [JSON 저장]을 쓰세요.'); return; } }
+  refreshDrafts(); document.getElementById('draftSel').value=name;
 }
 function loadDraft(){ const k=document.getElementById('draftSel').value; const d=drafts()[k]; if(!d) return; if(!guardAI()) return; D=d.D; ROWS=d.ROWS; TRADES=d.TRADES||[]; fillForm(); renderTrades(); }
 function deleteDraft(){ const k=document.getElementById('draftSel').value; if(!k||!confirm(`「${k}」을 삭제할까요?`)) return; const ds=drafts(); delete ds[k]; LS.set('bl_reco_drafts',JSON.stringify(ds)); refreshDrafts(); }
 function newDraft(){ if(!guardAI()) return false; resetDraft(); return true; }
-function resetDraft(){ PENDING_AI=null; D={...DEFAULTS}; ROWS={schedule:[],tenants:[],rights:[]}; TRADES=[]; CASE=null; document.getElementById('itemSel').style.display='none'; fillForm(); renderTrades(); }
+function resetDraft(){ PENDING_AI=null; D={...DEFAULTS}; ROWS={schedule:[],tenants:[],rights:[],photos:[]}; TRADES=[]; CASE=null; document.getElementById('itemSel').style.display='none'; fillForm(); renderTrades(); }
 
 /* ════════════════ 설정 ════════════════ */
 function openSettings(){ document.getElementById('setDataKey').value=LS.get('re_api_key'); document.getElementById('setAiKey').value=LS.get('bl_ai_key');
