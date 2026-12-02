@@ -677,7 +677,7 @@ ${JSON.stringify(data,null,1)}
 [붙여넣은 원문 (매각물건명세서·현황조사서 등)]
 ${(D.rawText||'(없음)').slice(0,12000)}
 
-[출력] fill_reco 도구로 결과를 낸다 (도구가 없으면 아래 형식의 JSON만 출력한다). 원문·캡처에서 확인되지 않는 칸은 빈 문자열("")로 둔다. 금액은 모두 원 단위 숫자로 쓴다 (예: 3억2천만원 → "320000000").
+[출력] 반드시 fill_reco 도구를 한 번 호출해서 결과를 낸다. 도구 밖에 설명 글은 쓰지 않는다. (도구를 쓸 수 없는 환경이면 아래 형식의 JSON만 출력한다.) 원문·캡처에서 확인되지 않는 칸은 빈 문자열("")로 둔다. 금액은 모두 원 단위 숫자로 쓴다 (예: 3억2천만원 → "320000000").
 {
  "fields": {"caseNo":"2025타경12345", "courtName":"", "caseName":"", "dept":"", "address":"", "buildingName":"",
    "appraisal":"", "minPrice":"", "failCount":"", "saleDate":"YYYY-MM-DD", "salePlace":"", "claimAmount":"", "claimDeadline":"YYYY-MM-DD", "note":"",
@@ -708,7 +708,7 @@ async function aiDraft(withImages){
   try{
     const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
       body:JSON.stringify({model:LS.get('bl_ai_model','claude-sonnet-5-5')||'claude-sonnet-5-5',max_tokens:16000,
-        tools:[RECO_TOOL], tool_choice:{type:'tool',name:'fill_reco'}, messages:[{role:'user',content}]})});
+        tools:[RECO_TOOL], tool_choice:{type:'auto'}, messages:[{role:'user',content}]})});
     const j=await r.json(); if(!r.ok) throw new Error(j?.error?.message||('HTTP '+r.status));
     const tu=(j.content||[]).find(c=>c.type==='tool_use');
     const txt=(j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('');
