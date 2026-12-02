@@ -474,6 +474,12 @@ function levels(){
   if(!ev){ ev = risky.length? '어려움' : D.occupant==='소유자 점유'? '보통' : ten.length&&ten.every(t=>t.demand==='Y')? '쉬움' : D.occupant==='공실(폐문)'? '보통' : '보통'; }
   return {right, ev};
 }
+// 임차인 비고: 옆 칸(전입·확정·배당·보증금·대항력)과 겹치는 말은 빼고 짧은 토막만 줄마다
+function cleanNote(t){
+  const parts=String(t||'').replace(/(\d{4})-(\d{2})-(\d{2})/g,'$1.$2.$3').split(/\s*(?:[,;·\/]|\.\s|\n)\s*/).map(x=>x.replace(/[.\s]+$/,'').trim()).filter(Boolean);
+  const dup=/대항력|보증금|확정|전입|배당|미상|서류마다|신청채권자|승계/;
+  return parts.filter(x=>!dup.test(x)).map(x=>x.length>16? x.slice(0,15)+'…':x).slice(0,2);
+}
 function maskHolder(h){ h=String(h||'').trim(); if(!h) return '';
   if(/(은행|공사|세무서|시청|구청|군청|광역시|특별시|[가-힣]+시|[가-힣]+구\b|조합|금고|캐피탈|주식회사|㈜|\(주\)|공단|보증|카드|저축|농협|수협|신협|새마을|대부|보험|국가|국민|청장|법원|공사|재단|회사)/.test(h)) return h;
   return h.replace(/^([가-힣])([가-힣]{1,3})/, (m,a,b)=> a + (b.length>1? '*'.repeat(b.length-1)+b.slice(-1) : '*')); }
@@ -530,7 +536,7 @@ function renderShort(mode){
     const HD = t => `${SP}<p style="font-size:18px;font-weight:bold;color:${NAVY};margin:18px 0 8px;border-left:5px solid ${ORG};padding-left:10px;">${t}</p>`;
     const TB = 'width:100%;border-collapse:collapse;border-top:2px solid '+NAVY+';font-size:14.5px;';
     const TH = 'background:#f3f5fa;color:#4b5563;font-weight:bold;padding:10px 8px;border-bottom:1px solid #e3e6ee;text-align:center;white-space:nowrap;';
-    const TD = 'padding:10px 10px;border-bottom:1px solid #e3e6ee;color:#1f2937;line-height:1.5;';
+    const TD = 'padding:10px 10px;border-bottom:1px solid #e3e6ee;color:#1f2937;line-height:1.5;word-break:keep-all;';
     const pyeong = v => (n(v)/3.3058).toFixed(1)+'평';
     const per = (price, area) => n(price)&&n(area)? `<br><span style="font-size:12.5px;color:#6b7280;">평당 ${Math.round(n(price)/(n(area)/3.3058)/1e4).toLocaleString('ko-KR')}만</span>`:'';
     const pill = (t,bg,fg) => `<span style="background:${bg};color:${fg};font-weight:bold;font-size:12.5px;padding:2px 8px;border-radius:10px;">${t}</span>`;
@@ -571,8 +577,9 @@ function renderShort(mode){
         const risk = o==='있음' ? (t.demand==='Y'? pill('⚠ 미배당분 인수','#fee2e2','#b91c1c') : pill('⚠ 전액 인수 위험','#fee2e2','#b91c1c'))
                    : o==='없음' ? pill('✓ 인수 없음','#dcfce7','#15803d') : pill('확인 필요','#fef3c7','#b45309');
         const dates = [`전입 ${t.moveIn?t.moveIn.replace(/-/g,'.'):'미상'}`, `확정 ${t.fixed?t.fixed.replace(/-/g,'.'):'미상'}`, `배당 ${t.demand==='Y'?(t.demandDate?t.demandDate.replace(/-/g,'.'):'요구함'):'없음'}`];
-        rh += `<tr><td style="${TD}text-align:center;">임차인 ${i+1}${t.note?`<br><span style="font-size:12.5px;color:#6b7280;">${esc(t.note)}</span>`:''}</td>
-          <td style="${TD}font-size:13.5px;">${dates.join('<br>')}</td>
+        const nt=cleanNote(t.note);
+        rh += `<tr><td style="${TD}text-align:center;width:24%;">임차인 ${i+1}${nt.length?`<br>${nt.map(x=>`<span style="font-size:12.5px;color:#6b7280;white-space:nowrap;">${esc(x)}</span>`).join('<br>')}`:''}</td>
+          <td style="${TD}font-size:13.5px;white-space:nowrap;">${dates.join('<br>')}</td>
           <td style="${TD}text-align:right;white-space:nowrap;">${n(t.deposit)?eok(t.deposit):'미상'}${n(t.rent)?`<br><span style="font-size:12.5px;color:#6b7280;">월 ${eok(t.rent)}</span>`:''}</td>
           <td style="${TD}text-align:center;font-weight:bold;color:${o==='있음'?'#dc2626':o==='없음'?'#15803d':'#b45309'};">${o}</td>
           <td style="${TD}text-align:center;">${risk}</td></tr>`;
@@ -858,6 +865,7 @@ function buildPrompt(){
 - 쉬운 우리말로, 경매 초보 구독자도 이해할 수 있게 쓴다. 영어 단어는 쓰지 않는다.
 - 투자 권유·수익 보장 표현("무조건", "확정 수익")은 쓰지 않는다.
 - 임차인 실명은 쓰지 않는다.
+- 임차인 note에는 전입·확정·배당·보증금·대항력 같은 다른 칸 정보를 되풀이하지 말고, 임차권등기·소유자 가족 관계처럼 다른 칸에 없는 사실만 15자 이내로 쓴다.
 - 이 글은 카페에 공개하는 「맛보기」 글이다. 핵심만 짧게 쓰고, 정확한 인수 금액 계산·입찰가·해결 방법은 쓰지 않는다 (컨설팅에서 다룬다).
 - oneLine: 30자 안팎, 이 물건의 매력을 한 문장으로 (과장 금지).
 - points: 정확히 3개, 각 30자 안팎. 숫자 하나씩 넣어 구체적으로 (예: "같은 평형 실거래 대비 70% 수준").
@@ -885,7 +893,7 @@ ${(D.rawText||'(없음)').slice(0,12000)}
    "usage":"아파트|오피스텔|다세대(빌라)|연립(빌라)|단독·다가구|상가|근린생활시설|토지|기타", "area":"전용㎡ 숫자", "landArea":"", "floor":"7 / 15 형식", "buildYear":"", "households":"",
    "baseRightType":"", "baseRightDate":"YYYY-MM-DD", "baseRightHolder":"", "assumed":"없음 (전부 소멸)|있음|확인 필요", "assumedText":"",
    "occupant":"소유자 점유|임차인 점유|공실(폐문)|미상", "unpaidFee":"원 단위 숫자",
-   "tenants":[{"name":"","moveIn":"YYYY-MM-DD","fixed":"YYYY-MM-DD","deposit":"원 단위 숫자","rent":"원 단위 숫자","demand":"Y|N","demandDate":"YYYY-MM-DD","note":""}],
+   "tenants":[{"name":"","moveIn":"YYYY-MM-DD","fixed":"YYYY-MM-DD","deposit":"원 단위 숫자","rent":"원 단위 숫자","demand":"Y|N","demandDate":"YYYY-MM-DD","note":"15자 이내, 예: 임차권등기 2023.12.28"}],
    "creditor":"", "rights":[{"date":"YYYY-MM-DD","type":"근저당권설정","holder":"","amount":"원 단위 숫자","status":"말소기준|소멸|인수|잔액 인수"}]},
  "oneLine":"30자 안팎 한 줄 소개",
  "points":["볼 만한 이유 정확히 3개, 각 30자 안팎"],
@@ -950,7 +958,7 @@ const RECO_TOOL={name:'fill_reco', description:'경매 물건 자료를 정리�
       baseRightType:STR, baseRightDate:{type:'string',description:'YYYY-MM-DD'}, baseRightHolder:STR,
       assumed:{type:'string',description:'없음 (전부 소멸)|있음|확인 필요'}, assumedText:STR,
       occupant:{type:'string',description:'소유자 점유|임차인 점유|공실(폐문)|미상'}, unpaidFee:STR,
-      tenants:{type:'array', items:{type:'object', properties:{name:STR, moveIn:STR, fixed:STR, deposit:{type:'string',description:'원 단위 숫자, 모르면 빈칸'}, rent:STR, demand:{type:'string',description:'Y|N'}, demandDate:{type:'string',description:'배당요구일 YYYY-MM-DD'}, note:{type:'string',description:'임차권등기자·소유자 친척 등 짧은 비고'}}}},
+      tenants:{type:'array', items:{type:'object', properties:{name:STR, moveIn:STR, fixed:STR, deposit:{type:'string',description:'원 단위 숫자, 모르면 빈칸'}, rent:STR, demand:{type:'string',description:'Y|N'}, demandDate:{type:'string',description:'배당요구일 YYYY-MM-DD'}, note:{type:'string',description:'15자 이내. 옆 칸(전입·확정·배당·보증금·대항력)에 없는 정보만. 예: 「임차권등기 2023.12.28」, 「소유자 조카」'}}}},
       creditor:{type:'string',description:'경매 신청 채권자'},
       rights:{type:'array', description:'등기 권리(갑구·을구) 접수일 순. 소유권이전은 빼도 됨', items:{type:'object', properties:{date:{type:'string',description:'YYYY-MM-DD'}, type:STR, holder:STR, amount:{type:'string',description:'원 단위 숫자'}, status:{type:'string',description:'말소기준|소멸|인수|잔액 인수'}}}}
     }},
