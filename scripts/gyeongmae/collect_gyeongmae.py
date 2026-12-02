@@ -264,7 +264,7 @@ def _pic_bands(im):
     h = max(8, round(g.height * w / g.width))
     g = g.resize((w, h))
     e = g.filter(ImageFilter.FIND_EDGES)
-    gp, ep = list(g.getdata()), list(e.getdata())
+    gp, ep = list(g.tobytes()), list(e.tobytes())   # 회색조 1바이트씩 (getdata 는 새 Pillow 에서 경고)
 
     def frac(y0, y1, cond):
         tot = hit = 0
