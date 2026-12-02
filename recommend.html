@@ -135,7 +135,7 @@
         <div class="span2"><label>소재지</label><input data-k="address"></div>
         <div><label>단지·건물명</label><input data-k="buildingName"></div>
         <div><label>용도</label><select data-k="usage"><option></option><option>아파트</option><option>오피스텔</option><option>다세대(빌라)</option><option>연립(빌라)</option><option>단독·다가구</option><option>상가</option><option>근린생활시설</option><option>토지</option><option>기타</option></select></div>
-        <div><label>전용면적 (㎡)</label><input data-k="area" oninput="calc()"></div>
+        <div><label>전용면적 (㎡)</label><input data-k="area"></div>
         <div><label>평형 (자동)</label><input id="areaPy" readonly></div>
         <div><label>대지권 (㎡)</label><input data-k="landArea"></div>
         <div><label>해당층 / 총층</label><input data-k="floor" placeholder="7 / 15"></div>
@@ -150,13 +150,13 @@
     <div class="card-h">③ 가격 · 매각기일</div>
     <div class="card-b">
       <div class="grid">
-        <div><label>감정가 (원)</label><input data-k="appraisal" data-money oninput="calc()"></div>
-        <div><label>최저가 (원)</label><input data-k="minPrice" data-money oninput="calc()"></div>
+        <div><label>감정가 (원)</label><input data-k="appraisal" data-money></div>
+        <div><label>최저가 (원)</label><input data-k="minPrice" data-money></div>
         <div><label>최저가율 (자동)</label><input id="minRate" readonly></div>
-        <div><label>유찰 횟수</label><input data-k="failCount" oninput="calc()"></div>
+        <div><label>유찰 횟수</label><input data-k="failCount"></div>
         <div><label>매각기일</label><input data-k="saleDate" type="date"></div>
         <div><label>매각시간 · 장소</label><input data-k="salePlace" placeholder="10:00 · 경매법정"></div>
-        <div><label>입찰보증금 비율</label><select data-k="depositRate" onchange="calc()"><option value="10">10%</option><option value="20">20% (재매각)</option></select></div>
+        <div><label>입찰보증금 비율</label><select data-k="depositRate"><option value="10">10%</option><option value="20">20% (재매각)</option></select></div>
         <div><label>입찰보증금 (자동)</label><input id="deposit" readonly></div>
         <div><label>청구금액 (원)</label><input data-k="claimAmount" data-money></div>
         <div><label>배당요구종기</label><input data-k="claimDeadline" type="date"></div>
@@ -175,9 +175,9 @@
     <div class="card-b">
       <div class="grid">
         <div><label>말소기준권리</label><input data-k="baseRightType" placeholder="근저당 / 가압류 / 경매개시결정"></div>
-        <div><label>말소기준 일자</label><input data-k="baseRightDate" type="date" onchange="renderTenants();calc()"></div>
+        <div><label>말소기준 일자</label><input data-k="baseRightDate" type="date"></div>
         <div><label>권리자</label><input data-k="baseRightHolder" placeholder="○○은행"></div>
-        <div><label>인수되는 권리</label><select data-k="assumed" onchange="calc()"><option>없음 (전부 소멸)</option><option>있음</option><option>확인 필요</option></select></div>
+        <div><label>인수되는 권리</label><select data-k="assumed"><option>없음 (전부 소멸)</option><option>있음</option><option>확인 필요</option></select></div>
         <div class="span-all"><label>인수 권리 내용 / 특수권리 (유치권·법정지상권·선순위 가처분 등)</label><input data-k="assumedText"></div>
       </div>
       <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center">
@@ -186,8 +186,8 @@
       <table class="edit" style="margin-top:6px"><thead><tr><th>이름</th><th>전입일</th><th>확정일자</th><th>보증금(원)</th><th>월세(원)</th><th>배당요구</th><th>대항력</th><th></th></tr></thead><tbody id="tb-tenants"></tbody></table>
       <div class="grid" style="margin-top:10px">
         <div><label>점유 형태</label><select data-k="occupant"><option></option><option>소유자 점유</option><option>임차인 점유</option><option>공실(폐문)</option><option>미상</option></select></div>
-        <div><label>인수 예상 보증금 (원)</label><input data-k="assumedDeposit" data-money oninput="calc()"></div>
-        <div><label>미납 관리비 (원)</label><input data-k="unpaidFee" data-money oninput="calc()"></div>
+        <div><label>인수 예상 보증금 (원)</label><input data-k="assumedDeposit" data-money></div>
+        <div><label>미납 관리비 (원)</label><input data-k="unpaidFee" data-money></div>
         <div class="span-all"><label>매각물건명세서 · 현황조사서 · 탱크옥션 화면 내용 붙여넣기 <span style="color:var(--blue)">(AI가 읽고 위 칸을 채워 줍니다)</span></label>
           <textarea data-k="rawText" style="min-height:90px" placeholder="화면 내용을 통째로 복사해서 붙여넣으세요"></textarea></div>
       </div>
@@ -210,9 +210,9 @@
       <div id="tradeBox" style="max-height:240px;overflow:auto;margin-top:8px"></div>
       <div class="grid" style="margin-top:10px">
         <div class="span-all" id="photoRow" style="display:none"><label style="display:flex;gap:6px;align-items:center;color:var(--text)"><input type="checkbox" data-k="usePhoto" value="Y" style="width:auto" onchange="D.usePhoto=this.checked?'Y':'';render()"> 법원 물건 사진을 요약카드에 넣기</label></div>
-        <div><label>매매 시세 (원)</label><input data-k="marketPrice" data-money oninput="calc()"></div>
+        <div><label>매매 시세 (원)</label><input data-k="marketPrice" data-money></div>
         <div><label>시세 근거</label><input data-k="marketBasis" placeholder="최근 6개월 동일평형 실거래 평균"></div>
-        <div><label>전세 시세 (원)</label><input data-k="jeonse" data-money oninput="calc()"></div>
+        <div><label>전세 시세 (원)</label><input data-k="jeonse" data-money></div>
         <div><label>월세 (보증금 / 월)</label><input data-k="monthly" placeholder="3,000만 / 90만"></div>
         <div class="span-all"><label>입지 메모 (교통 · 학군 · 개발호재 · 정비사업)</label><textarea data-k="locationMemo"></textarea></div>
       </div>
@@ -224,17 +224,17 @@
     <div class="card-h gold">⑥ 예상 낙찰가 · 수익률 <span style="font-weight:400;font-size:11px">부랜드 계산기 취득세 기준 · 양도세 제외 간이 계산</span></div>
     <div class="card-b">
       <div class="grid">
-        <div><label>예상 낙찰가 (원)</label><input data-k="bidPrice" data-money oninput="calc()"></div>
+        <div><label>예상 낙찰가 (원)</label><input data-k="bidPrice" data-money></div>
         <div class="span2" style="display:flex;gap:4px;align-items:flex-end">
           <button onclick="setBid(1)">최저가</button><button onclick="setBid(1.05)">+5%</button><button onclick="setBid(1.1)">+10%</button><button onclick="setBidMarket(0.85)">시세 85%</button></div>
-        <div><label>낙찰 후 주택 수</label><select data-k="houseCount" onchange="calc()"><option value="1">1주택</option><option value="2">2주택</option><option value="3">3주택 이상</option></select></div>
-        <div><label>대출: 낙찰가의 (%)</label><input data-k="loanBidPct" oninput="calc()"></div>
-        <div><label>대출: 감정가의 (%)</label><input data-k="loanAprPct" oninput="calc()"></div>
-        <div><label>대출 금리 (%)</label><input data-k="rate" oninput="calc()"></div>
-        <div><label>수리비 (원)</label><input data-k="repair" data-money oninput="calc()"></div>
-        <div><label>명도비 (원)</label><input data-k="evict" data-money oninput="calc()"></div>
-        <div><label>법무비 · 기타 (원)</label><input data-k="legal" data-money oninput="calc()"></div>
-        <div><label>보유 기간 (개월)</label><input data-k="holdMonths" oninput="calc()"></div>
+        <div><label>낙찰 후 주택 수</label><select data-k="houseCount"><option value="1">1주택</option><option value="2">2주택</option><option value="3">3주택 이상</option></select></div>
+        <div><label>대출: 낙찰가의 (%)</label><input data-k="loanBidPct"></div>
+        <div><label>대출: 감정가의 (%)</label><input data-k="loanAprPct"></div>
+        <div><label>대출 금리 (%)</label><input data-k="rate"></div>
+        <div><label>수리비 (원)</label><input data-k="repair" data-money></div>
+        <div><label>명도비 (원)</label><input data-k="evict" data-money></div>
+        <div><label>법무비 · 기타 (원)</label><input data-k="legal" data-money></div>
+        <div><label>보유 기간 (개월)</label><input data-k="holdMonths"></div>
       </div>
       <div class="kpi" id="kpi"></div>
       <div class="hint">대출은 「낙찰가 기준」과 「감정가 기준」 중 작은 금액으로 계산합니다 (부랜드 계산기와 같은 방식). 정밀 계산은 부랜드 계산기 수익률 분석 탭에서 하세요.</div>
@@ -336,10 +336,12 @@ function fmtMoneyInput(el){ const v=n(el.value); el.value = v? comma(v):''; }
 function bindForm(){
   document.querySelectorAll('[data-k]').forEach(el=>{
     if(el.type==='checkbox') return;
-    el.addEventListener('input',()=>{ if(el.hasAttribute('data-money')) { const p=el.selectionStart, len=el.value.length; fmtMoneyInput(el); try{el.setSelectionRange(p+el.value.length-len,p+el.value.length-len)}catch(e){} } D[el.dataset.k]=el.value; render(); });
-    el.addEventListener('change',()=>{ D[el.dataset.k]=el.value; render(); });
+    el.addEventListener('input',()=>{ if(el.hasAttribute('data-money')) { const p=el.selectionStart, len=el.value.length; fmtMoneyInput(el); try{el.setSelectionRange(p+el.value.length-len,p+el.value.length-len)}catch(e){} } D[el.dataset.k]=el.value; afterEdit(el.dataset.k); });
+    el.addEventListener('change',()=>{ D[el.dataset.k]=el.value; afterEdit(el.dataset.k); });
   });
 }
+// 값을 D에 넣은 다음에 계산 (예전에는 계산이 먼저 돌아 한 글자 늦게 반영됐음)
+function afterEdit(k){ if(k==='baseRightDate') renderTenants(); calc(); }
 function fillForm(){
   document.querySelectorAll('[data-k]').forEach(el=>{ if(el.type==='checkbox'){ el.checked = D[el.dataset.k]==='Y'; return; } el.value = D[el.dataset.k] ?? ''; if(el.hasAttribute('data-money')) fmtMoneyInput(el); });
   document.getElementById('photoRow').style.display = D.photo? '':'none';
