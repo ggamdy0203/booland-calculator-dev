@@ -699,27 +699,42 @@ async function aiDraft(withImages){
   const mid = withImages? 'capMsg':'aiMsg';
   const key=LS.get('bl_ai_key'); if(!key){ openSettings(); return msg(mid,'err','설정에서 Claude 인증키를 먼저 넣어 주세요. 인증키가 없으면 [프롬프트 복사]를 써서 Claude 대화창에 캡처와 함께 붙여넣어도 됩니다.'); }
   if(withImages && !IMGS.length) return msg(mid,'err','캡처나 PDF를 먼저 올려 주세요.');
+  if(AI_RUN) return msg(mid,'info','⏳ 이미 정리 중입니다. 끝날 때까지 기다려 주세요.');
   AI_MSG = mid; OVERWRITE = withImages && document.getElementById('overwrite').checked;
   const btn=document.getElementById(withImages?'btnCapture':'btnAI'); btn.disabled=true;
   const nPdf=IMGS.filter(x=>x.pdf).length, nImg=IMGS.length-nPdf;
-  msg(mid,'info',`⏳ AI가 ${withImages?[nImg?'캡처 '+nImg+'장':'',nPdf?'PDF '+nPdf+'개':''].filter(Boolean).join('·')+'와 ':''}자료를 읽고 정리하는 중… (PDF가 길면 1~2분)`);
+  const run = AI_RUN = {ctrl:new AbortController(), t0:Date.now()};
+  const label = `⏳ AI가 ${withImages?[nImg?'캡처 '+nImg+'장':'',nPdf?'PDF '+nPdf+'개':''].filter(Boolean).join('·')+'와 ':''}자료를 읽고 정리하는 중… (PDF가 길면 1~2분) — 끝날 때까지 다른 물건을 불러오지 마세요.`;
+  const tick=()=>{ if(AI_RUN===run) msg(mid,'info',`${label} <b>${Math.round((Date.now()-run.t0)/1000)}초</b> <a href="#" onclick="cancelAI();return false">취소</a>`); };
+  tick(); run.timer=setInterval(tick,1000);
   const content = [...(withImages? IMGS.map(im=> im.pdf? {type:'document',source:{type:'base64',media_type:'application/pdf',data:im.data},title:im.name}
                                                    : {type:'image',source:{type:'base64',media_type:'image/jpeg',data:im.data}}) : []), {type:'text',text:buildPrompt()}];
   try{
-    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',signal:run.ctrl.signal,headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
       body:JSON.stringify({model:LS.get('bl_ai_model','claude-sonnet-5-5')||'claude-sonnet-5-5',max_tokens:16000,
         tools:[RECO_TOOL], tool_choice:{type:'auto'}, messages:[{role:'user',content}]})});
-    const j=await r.json(); if(!r.ok) throw new Error(j?.error?.message||('HTTP '+r.status));
+    const j=await r.json(); if(AI_RUN!==run) return;   // 취소됐거나 다른 물건으로 바뀜 → 결과 버림
+    if(!r.ok) throw new Error(j?.error?.message||('HTTP '+r.status));
     const tu=(j.content||[]).find(c=>c.type==='tool_use');
     const txt=(j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('');
     LAST_AI = {stop:j.stop_reason, text: tu? JSON.stringify(tu.input,null,1) : txt};
     if(j.stop_reason==='max_tokens') throw new Error('AI 답변이 너무 길어 중간에 끊겼습니다. 자료 수를 줄이거나(특히 큰 PDF) 다시 시도해 주세요.');
     if(tu && tu.input && typeof tu.input==='object') applyAI(tu.input);
     else applyAI(txt);
-  }catch(e){ msg(mid,'err','✖ AI 정리 실패: '+esc(e.message)+(LAST_AI?' <a href="#" onclick="showLastAI();return false">AI 답변 원문 보기</a>':'')); }
-  finally{ btn.disabled=false; }
+  }catch(e){ if(AI_RUN===run) msg(mid,'err','✖ AI 정리 실패: '+esc(e.message)+(LAST_AI?' <a href="#" onclick="showLastAI();return false">AI 답변 원문 보기</a>':'')); }
+  finally{ clearInterval(run.timer); if(AI_RUN===run) AI_RUN=null; btn.disabled=false; }
 }
-let LAST_AI=null;
+let AI_RUN=null;
+function cancelAI(silent){ if(!AI_RUN) return; const r=AI_RUN; AI_RUN=null; clearInterval(r.timer); try{r.ctrl.abort()}catch(e){}
+  document.getElementById('btnCapture').disabled=false; document.getElementById('btnAI').disabled=false;
+  if(!silent) msg(AI_MSG,'err','정리를 취소했습니다. (이미 처리된 부분의 사용료는 나갈 수 있습니다)'); }
+// 정리 중에 글을 바꾸려 하면 확인
+function guardAI(){ if(!AI_RUN) return true;
+  if(!confirm('AI가 올린 자료를 정리하는 중입니다.\n다른 물건으로 바꾸면 진행 중인 정리를 취소합니다. 계속할까요?')) return false;
+  cancelAI(true); msg('capMsg','err','진행 중이던 정리를 취소했습니다.'); return true; }
+let LAST_AI=null; let PENDING_AI=null;
+function applyPendingAI(){ if(!PENDING_AI) return; const o=PENDING_AI; PENDING_AI=null; const keepPhoto=false;
+  resetDraft(); AI_MSG='capMsg'; OVERWRITE=true; applyAI(o); }
 function showLastAI(){ const w=window.open('','_blank'); if(!w) return alert(LAST_AI.text.slice(0,3000)); w.document.write('<pre style="white-space:pre-wrap;font:13px Malgun Gothic">'+esc('종료 사유: '+LAST_AI.stop+'\n\n'+LAST_AI.text)+'</pre>'); }
 const STR={type:'string'};
 const RECO_TOOL={name:'fill_reco', description:'경매 물건 자료를 정리해 추천물건 글 칸을 채운다. 확인되지 않는 칸은 빈 문자열.',
@@ -751,6 +766,14 @@ function applyAI(txt){
       const t=String(txt).replace(/```(?:json)?/g,''); const a=t.indexOf('{'), b=t.lastIndexOf('}');
       if(a<0||b<=a) throw new Error('AI 답변에서 정리 결과를 찾지 못했습니다');
       o=JSON.parse(t.slice(a,b+1));
+    }
+    const csKey=v=>String(v||'').replace(/\s/g,'').replace(/\(.*\)$/,'');
+    const aiCs=csKey(o.fields&&o.fields.caseNo), curCs=csKey(D.caseNo);
+    if(aiCs && curCs && aiCs!==curCs && !OVERWRITE){
+      PENDING_AI=o;
+      msg(AI_MSG,'err',`⚠️ 올린 자료는 <b>${esc(o.fields.caseNo)}</b> 물건인데, 지금 글은 <b>${esc(D.caseNo)}</b> 물건입니다. 섞이지 않게 아무것도 바꾸지 않았습니다.<br>
+        <button onclick="applyPendingAI()" style="margin-top:6px">자료 기준으로 새 글 채우기</button> <span style="font-size:11px">(사용료 없이 방금 결과를 그대로 씁니다)</span>`);
+      AI_MSG='aiMsg'; return;
     } const f=o.fields||{}; const filled=[];
     const MONEY=['unpaidFee','appraisal','minPrice','claimAmount','marketPrice','jeonse'];
     const empty=k=> OVERWRITE || !String(D[k]||'').trim() || D[k]===DEFAULTS[k] || (MONEY.includes(k)&&!n(D[k])) || (k==='failCount'&&!n(D[k]));
@@ -801,7 +824,8 @@ function parseMa(ma){ const m=String(ma||'').match(/(\d{4})\D+(\d{1,2})\D+(\d{1,
   return {date:`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`, type:(m[4]||'').replace(/^[.\s]+/,'').trim()}; }
 // 경매 물건 탭(gyeongmae.html)의 물건 한 건을 받아서 채움. photo: 사진 주소
 window.receiveListing = function(r, photo){
-  newDraft(); CASE=null;
+  if(!guardAI()) return;
+  resetDraft(); CASE=null;
   const ma=parseMa(r.ma);
   const sp=[].concat(r.sp||[]);
   const m={caseNo:r.cs||'', courtName:r.ct||'', dept:[r.dp,r.tel].filter(Boolean).join(' · '), address:r.nm||'', usage:usageOf(r.u3,r.u2),
@@ -825,7 +849,7 @@ window.receiveListing = function(r, photo){
   if(bn && !/^\d/.test(bn)) m.buildingName=bn;
   Object.assign(D,m); D.photo=photo||''; D.usePhoto=photo?'Y':'';
   fillForm(); lookupAddr(false);
-  msg('capMsg','ok',`✔ 경매 물건 탭에서 ${esc(r.ct||'')} ${esc(r.cs||'')}을(를) 불러왔습니다. 기일 이력의 지난 날짜·임차인 내역은 캡처를 올려 [캡처로 자동 정리]를 누르면 채워집니다.`);
+  msg('capMsg','ok',`✔ 경매 물건 탭에서 ${esc(r.ct||'')} ${esc(r.cs||'')}을(를) 불러왔습니다. 기일 이력의 지난 날짜·임차인 내역은 이 물건의 캡처·PDF를 올려 [올린 자료로 자동 정리]를 누르면 채워집니다.${IMGS.length?'<br>⚠️ 전에 올려 둔 자료 '+IMGS.length+'개가 남아 있습니다. 이 물건 자료가 아니면 [올린 자료 모두 지우기]를 눌러 주세요.':''}`);
   window.scrollTo(0,0);
 };
 
@@ -892,9 +916,10 @@ function saveDraft(){
   const name=prompt('저장 이름', `${D.caseNo||'새 글'} ${D.buildingName||''}`.trim()); if(!name) return;
   const ds=drafts(); ds[name]={at:new Date().toISOString(),D,ROWS,TRADES}; LS.set('bl_reco_drafts',JSON.stringify(ds)); refreshDrafts(); document.getElementById('draftSel').value=name;
 }
-function loadDraft(){ const k=document.getElementById('draftSel').value; const d=drafts()[k]; if(!d) return; D=d.D; ROWS=d.ROWS; TRADES=d.TRADES||[]; fillForm(); renderTrades(); }
+function loadDraft(){ const k=document.getElementById('draftSel').value; const d=drafts()[k]; if(!d) return; if(!guardAI()) return; D=d.D; ROWS=d.ROWS; TRADES=d.TRADES||[]; fillForm(); renderTrades(); }
 function deleteDraft(){ const k=document.getElementById('draftSel').value; if(!k||!confirm(`「${k}」을 삭제할까요?`)) return; const ds=drafts(); delete ds[k]; LS.set('bl_reco_drafts',JSON.stringify(ds)); refreshDrafts(); }
-function newDraft(){ D={...DEFAULTS}; ROWS={schedule:[],tenants:[]}; TRADES=[]; CASE=null; document.getElementById('itemSel').style.display='none'; fillForm(); renderTrades(); }
+function newDraft(){ if(!guardAI()) return false; resetDraft(); return true; }
+function resetDraft(){ PENDING_AI=null; D={...DEFAULTS}; ROWS={schedule:[],tenants:[]}; TRADES=[]; CASE=null; document.getElementById('itemSel').style.display='none'; fillForm(); renderTrades(); }
 
 /* ════════════════ 설정 ════════════════ */
 function openSettings(){ document.getElementById('setDataKey').value=LS.get('re_api_key'); document.getElementById('setAiKey').value=LS.get('bl_ai_key');
@@ -907,7 +932,7 @@ function saveSettings(){ LS.set('re_api_key',document.getElementById('setDataKey
 
 /* ════════════════ 예시 ════════════════ */
 function loadSample(){
-  newDraft();
+  if(!newDraft()) return;
   loadCase({version:1,caseNo:'2025타경99999',courtName:'부산지방법원',caseName:'부동산임의경매',dept:'경매5계',deptPhone:'051-590-0000',claimAmount:250000000,claimDeadline:'2025-08-20',
     items:[{itemSeq:'1',address:'부산광역시 동래구 온천동 123-4 예시아파트 105동 1203호',buildingName:'예시아파트 105동 1203호',usage:'아파트',areaMax:84,appraisal:520000000,minPrice:332800000,failCount:2,saleDate:'2026-12-22',saleTime:'10:00',salePlace:'부산지방법원 경매법정',note:'',lawdCd:'26260',dong:'온천동'}],
     schedule:[{itemSeq:'1',date:'2026-10-13',minPrice:520000000,result:'유찰'},{itemSeq:'1',date:'2026-11-17',minPrice:416000000,result:'유찰'},{itemSeq:'1',date:'2026-12-22',minPrice:332800000,result:''}]});
