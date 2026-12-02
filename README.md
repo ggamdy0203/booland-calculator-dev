@@ -11,7 +11,7 @@
 > **📌 이 문서가 최신 기준 문서입니다 — 작업을 시작할 때는 항상 여기부터 읽어 주세요.**
 > 다른 곳에 저장된 README 사본이나 예전 문서보다 이 파일(저장소의 `README.md`)이 우선합니다.
 >
-> 🗓 마지막 업데이트: **2026-11-30** · 공시가 탭 전국 조회(공동주택 공시가격, 오피스텔·상가 기준시가) 반영
+> 🗓 마지막 업데이트: **2026-12-02** · 「📝 추천물건 글」 탭 추가 (캡처·경매 물건 → 네이버 카페 글 자동 정리)
 >
 > ✏️ 문서를 고친 사람은 위 날짜와 한 줄 요약도 함께 바꿔 주세요.
 
@@ -45,6 +45,7 @@
 booland-calculator/
 ├── index.html          # 메인 프로그램 (모든 탭, 계산 로직, 로그인, 저장)
 ├── index260606.html    # 「실거래가 조회」 탭 — iframe으로 불러옴
+├── recommend.html      # 「추천물건 글」 탭 — 캡처·경매 물건을 카페/프리미엄콘텐츠 글로 자동 정리, iframe으로 불러옴
 ├── myeongdo.html       # 「명도 협상」 탭 — 강제집행 비용 기준 명도 협상 계산기, iframe으로 불러옴
 ├── index1.html         # 예전 버전 백업 (현재 화면에서 사용하지 않음)
 ├── data/gijun/         # 전국 오피스텔·상가 기준시가 (국세청 자료를 법정동별 JSON으로 나눈 것, 약 2,270개 파일)
@@ -70,6 +71,7 @@ booland-calculator/
 | 💰 실투자 수익 | `tab-invest` | 실제로 낙찰받은 물건의 매도 완료 / 보유 중 기록 관리 |
 | 🏠 실거래가 조회 | `tab-price` | `index260606.html` 을 iframe으로 표시 |
 | 🏛 공시가 및 보증보험 | `tab-gongsiga` | **전국** 공동주택 공시가격·오피스텔·상가 기준시가·개별주택가격·개별공시지가, 허그한도 조회. 부산 주소는 자체 서버 우선, 그 외 지역(또는 서버 장애 시)은 브이월드 API + `data/gijun` 자료로 조회 (`fetchAndRender` → `fetchNationwide`, 기준시가는 `_gsGijunItems`). 동·호 검색(`filterGDRows`), 층·호 검색(`filterGJRows`) 지원. 상가는 허그한도를 표시하지 않음. iframe이 아니라 문서 안에 직접 넣어서, 허그한도를 클릭하면 수익률 분석의 SS입찰가에 자동 반영됨 (`sendHugToCalc`) |
+| 📝 추천물건 글 | `tab-reco` | `recommend.html` 을 iframe으로 표시. 캡처를 올리면 Claude(인증키는 ⚙ 설정, 이 브라우저에만 저장)가 읽어서 칸을 채우고 해설 초안 작성 → 미리보기 → 「카페에 붙여넣기용 복사」. 경매 물건 탭의 「📝 추천글」 버튼(`sendToReco` → 부모 `receiveReco` → `receiveListing`)으로 물건을 바로 넘길 수 있음. 취득세는 `getAcqTaxBreakdown()` 복사본을 씀 → **세율 바뀌면 recommend.html 도 같이 고칠 것**. 저장한 글은 브라우저 localStorage(`bl_reco_drafts`) |
 | 🔨 명도 협상 | `tab-myeongdo` | `myeongdo.html` 을 iframe으로 표시 |
 | 📖 세율 참고표 | `tab-tax` | 취득세·양도소득세·법인세·중개보수 요율표 (정적 표) |
 

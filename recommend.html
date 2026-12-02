@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>추천물건 글 만들기 — 부랜드</title>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<style>
+  :root{
+    --blue:#1a56db; --blue-light:#e8f0fe; --gray:#f3f4f6; --border:#d1d5db; --text:#1f2937; --muted:#6b7280;
+    --gold:#d4a017; --gold-bg:#fffbeb; --red:#dc2626; --green:#059669;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;background:#f0f4f8;color:var(--text);font-size:13px}
+  header{background:#fff;border-bottom:1px solid var(--border);padding:12px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;position:sticky;top:0;z-index:20}
+  header h1{font-size:17px;margin:0}
+  .badge{font-size:11px;padding:3px 8px;border-radius:20px;background:var(--gray);color:var(--muted)}
+  .badge.on{background:#d1fae5;color:#065f46}
+  .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;padding:16px;max-width:1500px;margin:0 auto}
+  @media(max-width:1100px){.wrap{grid-template-columns:1fr}}
+  .card{background:#fff;border:1px solid var(--border);border-radius:10px;margin-bottom:14px;overflow:hidden}
+  .card-h{padding:10px 14px;font-weight:700;background:var(--blue-light);color:var(--blue);display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .card-h.gold{background:var(--gold-bg);color:#92400e}
+  .card-b{padding:12px 14px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px 12px}
+  label{display:block;font-size:11px;color:var(--muted);margin-bottom:3px}
+  input,select,textarea{width:100%;padding:7px 9px;border:1.5px solid var(--border);border-radius:7px;font-family:inherit;font-size:13px;background:var(--blue-light);color:var(--text)}
+  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--blue)}
+  input[readonly]{background:var(--gray);color:#374151}
+  textarea{resize:vertical;min-height:62px;line-height:1.5}
+  .span2{grid-column:span 2}.span-all{grid-column:1/-1}
+  button{font-family:inherit;font-size:12.5px;padding:7px 12px;border-radius:7px;border:1.5px solid var(--border);background:#fff;cursor:pointer;font-weight:600;color:var(--text)}
+  button:hover{border-color:var(--blue);color:var(--blue)}
+  button.primary{background:var(--blue);color:#fff;border-color:var(--blue)}
+  button.primary:hover{background:#1446b8;color:#fff}
+  button.gold{background:var(--gold);border-color:var(--gold);color:#fff}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+  .row>div{flex:1;min-width:140px}
+  .hint{font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.5}
+  .msg{font-size:12px;margin-top:8px;padding:8px 10px;border-radius:7px;display:none;line-height:1.5}
+  .msg.ok{display:block;background:#ecfdf5;color:#065f46}.msg.err{display:block;background:#fef2f2;color:#991b1b}.msg.info{display:block;background:var(--blue-light);color:#1e3a8a}
+  table.edit{width:100%;border-collapse:collapse;font-size:12px}
+  table.edit th{background:var(--gray);font-weight:600;padding:5px;border:1px solid var(--border);color:#374151}
+  table.edit td{border:1px solid var(--border);padding:2px}
+  table.edit td input,table.edit td select{border:none;border-radius:0;padding:5px}
+  .x{border:none;background:none;color:var(--red);padding:2px 6px}
+  .kpi{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px}
+  .kpi div{background:var(--gold-bg);border:1px solid #fde68a;border-radius:8px;padding:8px 10px}
+  .kpi b{display:block;font-size:15px;color:#92400e;margin-top:2px}
+  .kpi span{font-size:11px;color:#92400e}
+  .sticky{position:sticky;top:64px;max-height:calc(100vh - 80px);overflow:auto}
+  .preview-box{background:#fff;border:1px solid var(--border);border-radius:10px;padding:22px}
+  .tools{display:flex;gap:6px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--border);background:#fafafa}
+  details.set{margin-left:auto}
+  details.set summary{cursor:pointer;font-size:12px;color:var(--muted)}
+  .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;z-index:50}
+  .modal{background:#fff;border-radius:12px;padding:18px;width:min(520px,92vw)}
+  .tag{display:inline-block;font-size:11px;padding:2px 7px;border-radius:5px;font-weight:700}
+  .tag.r{background:#fee2e2;color:#991b1b}.tag.g{background:#d1fae5;color:#065f46}.tag.y{background:#fef3c7;color:#92400e}
+</style>
+</head>
+<body>
+<header>
+  <h1>📝 추천물건 글 만들기</h1>
+  <span class="badge" id="srvBadge">PC 수집기 확인 중…</span>
+  <div class="row" style="margin-left:auto;align-items:center">
+    <select id="draftSel" style="width:220px;background:#fff"><option value="">— 저장한 글 —</option></select>
+    <button onclick="loadDraft()">불러오기</button>
+    <button onclick="saveDraft()">💾 저장</button>
+    <button onclick="deleteDraft()">삭제</button>
+    <button onclick="newDraft()">새 글</button>
+    <button onclick="openSettings()">⚙ 설정</button>
+  </div>
+</header>
+
+<div class="wrap">
+<!-- ═════════════ 왼쪽: 입력 ═════════════ -->
+<div>
+
+  <!-- 0-A. 캡처 업로드 -->
+  <div class="card">
+    <div class="card-h">① 캡처 올려서 자동 정리 <span style="font-weight:400;font-size:11px">탱크옥션 · 매각물건명세서 · 등기부 · 실거래가 화면 등</span></div>
+    <div class="card-b">
+      <div id="drop" tabindex="0" style="border:2px dashed #93c5fd;border-radius:10px;padding:18px;text-align:center;background:#f8fbff;cursor:pointer;outline:none"
+           onclick="document.getElementById('imgIn').click()">
+        <div style="font-size:14px;font-weight:700;color:var(--blue)">📷 여기를 눌러 캡처 파일 선택 · 끌어다 놓기 · Ctrl+V 붙여넣기</div>
+        <div class="hint" style="margin-top:4px">여러 장 가능 (최대 12장). 사건 기본정보, 기일내역, 임차인·등기 현황, 매각물건명세서, 시세 화면을 함께 올리면 좋습니다.</div>
+      </div>
+      <input type="file" id="imgIn" accept="image/*" multiple style="display:none" onchange="addImages(this.files);this.value=''">
+      <div id="thumbs" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="gold" id="btnCapture" onclick="aiDraft(true)">✨ 캡처로 자동 정리 + 해설 초안</button>
+        <label style="display:flex;align-items:center;gap:6px;margin:0;font-size:12px;color:var(--text)"><input type="checkbox" id="overwrite" style="width:auto"> 이미 채운 칸도 캡처 내용으로 덮어쓰기</label>
+        <button onclick="clearImages()" style="margin-left:auto">캡처 모두 지우기</button>
+      </div>
+      <div class="msg" id="capMsg"></div>
+      <div class="hint">· 캡처 속 임차인 이름은 글에서 자동으로 가려집니다. 주민번호·연락처가 보이는 부분은 잘라서 올려 주세요.<br>· AI가 읽은 값은 꼭 원본과 대조해 주세요 (숫자를 잘못 읽을 수 있습니다).</div>
+    </div>
+  </div>
+
+  <!-- 0-B. 불러오기 -->
+  <div class="card" id="collectorCard">
+    <div class="card-h">또는 사건번호로 불러오기 <span style="font-weight:400;font-size:11px">PC 수집기 필요 · 선택 사항</span></div>
+    <div class="card-b">
+      <div class="row">
+        <div style="max-width:200px"><label>법원</label>
+          <select id="court"></select></div>
+        <div><label>사건번호</label><input id="caseInput" placeholder="예) 2025타경12345"></div>
+        <div style="flex:0"><button class="primary" id="btnCollect" onclick="collect()">🔎 자동 수집</button></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button onclick="document.getElementById('fileIn').click()">📂 수집 파일(JSON) 열기</button>
+        <input type="file" id="fileIn" accept=".json" style="display:none" onchange="openFile(this)">
+        <button onclick="loadSample()">예시 물건 넣어보기</button>
+        <select id="itemSel" style="display:none;width:auto" onchange="applyItem(this.value)"></select>
+      </div>
+      <div class="msg" id="collectMsg"></div>
+      <div class="hint">· 자동 수집은 내 PC에서 <b>수집기(실행 파일)</b>를 켜 두었을 때 작동합니다. 꺼져 있으면 수집기가 저장한 JSON 파일을 열거나 직접 입력하세요.<br>
+      · 법원경매정보는 짧은 시간에 여러 번 조회하면 IP가 약 1시간 차단됩니다. 한 건씩 천천히 눌러 주세요.</div>
+    </div>
+  </div>
+
+  <!-- 1. 기본정보 -->
+  <div class="card">
+    <div class="card-h">② 물건 기본정보</div>
+    <div class="card-b">
+      <div class="grid">
+        <div><label>글 종류</label><select data-k="postType"><option>추천물건</option><option>컨설팅 진행 물건</option></select></div>
+        <div class="span2"><label>글 제목 (비우면 자동)</label><input data-k="title" placeholder="자동: [추천물건] 부산 동래구 온천동 ○○아파트 32평 · 2회 유찰"></div>
+        <div><label>사건번호</label><input data-k="caseNo"></div>
+        <div><label>법원</label><input data-k="courtName"></div>
+        <div><label>담당계 · 전화</label><input data-k="dept"></div>
+        <div><label>사건명</label><input data-k="caseName" placeholder="부동산임의경매"></div>
+        <div class="span2"><label>소재지</label><input data-k="address"></div>
+        <div><label>단지·건물명</label><input data-k="buildingName"></div>
+        <div><label>용도</label><select data-k="usage"><option></option><option>아파트</option><option>오피스텔</option><option>다세대(빌라)</option><option>연립(빌라)</option><option>단독·다가구</option><option>상가</option><option>근린생활시설</option><option>토지</option><option>기타</option></select></div>
+        <div><label>전용면적 (㎡)</label><input data-k="area" oninput="calc()"></div>
+        <div><label>평형 (자동)</label><input id="areaPy" readonly></div>
+        <div><label>대지권 (㎡)</label><input data-k="landArea"></div>
+        <div><label>해당층 / 총층</label><input data-k="floor" placeholder="7 / 15"></div>
+        <div><label>준공연도</label><input data-k="buildYear" placeholder="2004"></div>
+        <div><label>세대수</label><input data-k="households"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. 가격·기일 -->
+  <div class="card">
+    <div class="card-h">③ 가격 · 매각기일</div>
+    <div class="card-b">
+      <div class="grid">
+        <div><label>감정가 (원)</label><input data-k="appraisal" data-money oninput="calc()"></div>
+        <div><label>최저가 (원)</label><input data-k="minPrice" data-money oninput="calc()"></div>
+        <div><label>최저가율 (자동)</label><input id="minRate" readonly></div>
+        <div><label>유찰 횟수</label><input data-k="failCount" oninput="calc()"></div>
+        <div><label>매각기일</label><input data-k="saleDate" type="date"></div>
+        <div><label>매각시간 · 장소</label><input data-k="salePlace" placeholder="10:00 · 경매법정"></div>
+        <div><label>입찰보증금 비율</label><select data-k="depositRate" onchange="calc()"><option value="10">10%</option><option value="20">20% (재매각)</option></select></div>
+        <div><label>입찰보증금 (자동)</label><input id="deposit" readonly></div>
+        <div><label>청구금액 (원)</label><input data-k="claimAmount" data-money></div>
+        <div><label>배당요구종기</label><input data-k="claimDeadline" type="date"></div>
+        <div class="span2"><label>법원 비고 · 특별매각조건</label><input data-k="note"></div>
+      </div>
+      <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center">
+        <b style="font-size:12px">기일 이력</b><button onclick="addRow('schedule')">+ 줄 추가</button>
+      </div>
+      <table class="edit" style="margin-top:6px"><thead><tr><th>회차</th><th>매각기일</th><th>최저가(원)</th><th>결과</th><th></th></tr></thead><tbody id="tb-schedule"></tbody></table>
+    </div>
+  </div>
+
+  <!-- 3. 권리분석 -->
+  <div class="card">
+    <div class="card-h">④ 권리분석 <span style="font-weight:400;font-size:11px">매각물건명세서 · 등기부 · 현황조사서 보고 입력</span></div>
+    <div class="card-b">
+      <div class="grid">
+        <div><label>말소기준권리</label><input data-k="baseRightType" placeholder="근저당 / 가압류 / 경매개시결정"></div>
+        <div><label>말소기준 일자</label><input data-k="baseRightDate" type="date" onchange="renderTenants();calc()"></div>
+        <div><label>권리자</label><input data-k="baseRightHolder" placeholder="○○은행"></div>
+        <div><label>인수되는 권리</label><select data-k="assumed" onchange="calc()"><option>없음 (전부 소멸)</option><option>있음</option><option>확인 필요</option></select></div>
+        <div class="span-all"><label>인수 권리 내용 / 특수권리 (유치권·법정지상권·선순위 가처분 등)</label><input data-k="assumedText"></div>
+      </div>
+      <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center">
+        <b style="font-size:12px">임차인 현황 <span style="font-weight:400;color:var(--muted)">(글에는 이름이 자동으로 가려집니다)</span></b><button onclick="addRow('tenants')">+ 임차인 추가</button>
+      </div>
+      <table class="edit" style="margin-top:6px"><thead><tr><th>이름</th><th>전입일</th><th>확정일자</th><th>보증금(원)</th><th>월세(원)</th><th>배당요구</th><th>대항력</th><th></th></tr></thead><tbody id="tb-tenants"></tbody></table>
+      <div class="grid" style="margin-top:10px">
+        <div><label>점유 형태</label><select data-k="occupant"><option></option><option>소유자 점유</option><option>임차인 점유</option><option>공실(폐문)</option><option>미상</option></select></div>
+        <div><label>인수 예상 보증금 (원)</label><input data-k="assumedDeposit" data-money oninput="calc()"></div>
+        <div><label>미납 관리비 (원)</label><input data-k="unpaidFee" data-money oninput="calc()"></div>
+        <div class="span-all"><label>매각물건명세서 · 현황조사서 · 탱크옥션 화면 내용 붙여넣기 <span style="color:var(--blue)">(AI가 읽고 위 칸을 채워 줍니다)</span></label>
+          <textarea data-k="rawText" style="min-height:90px" placeholder="화면 내용을 통째로 복사해서 붙여넣으세요"></textarea></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. 시세 -->
+  <div class="card">
+    <div class="card-h">⑤ 시세 · 실거래가</div>
+    <div class="card-b">
+      <div class="row">
+        <div style="max-width:150px"><label>시군구 코드</label><input id="lawdCd" placeholder="26260"></div>
+        <div><label>법정동</label><input id="tDong" placeholder="온천동"></div>
+        <div style="max-width:110px"><label>지번</label><input id="tJibun" placeholder="123-4"></div>
+        <div><label>단지명 포함 글자</label><input id="tName" placeholder="래미안"></div>
+        <div style="max-width:120px"><label>기간</label><select id="tMonths"><option value="6">최근 6개월</option><option value="12" selected>최근 12개월</option><option value="24">최근 24개월</option></select></div>
+        <div style="flex:0;display:flex;gap:4px"><button onclick="lookupAddr(true)">주소로 찾기</button><button class="primary" onclick="fetchTrades()">실거래가 불러오기</button></div>
+      </div>
+      <div class="msg" id="tradeMsg"></div>
+      <div id="tradeBox" style="max-height:240px;overflow:auto;margin-top:8px"></div>
+      <div class="grid" style="margin-top:10px">
+        <div class="span-all" id="photoRow" style="display:none"><label style="display:flex;gap:6px;align-items:center;color:var(--text)"><input type="checkbox" data-k="usePhoto" value="Y" style="width:auto" onchange="D.usePhoto=this.checked?'Y':'';render()"> 법원 물건 사진을 요약카드에 넣기</label></div>
+        <div><label>매매 시세 (원)</label><input data-k="marketPrice" data-money oninput="calc()"></div>
+        <div><label>시세 근거</label><input data-k="marketBasis" placeholder="최근 6개월 동일평형 실거래 평균"></div>
+        <div><label>전세 시세 (원)</label><input data-k="jeonse" data-money oninput="calc()"></div>
+        <div><label>월세 (보증금 / 월)</label><input data-k="monthly" placeholder="3,000만 / 90만"></div>
+        <div class="span-all"><label>입지 메모 (교통 · 학군 · 개발호재 · 정비사업)</label><textarea data-k="locationMemo"></textarea></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. 수익률 -->
+  <div class="card">
+    <div class="card-h gold">⑥ 예상 낙찰가 · 수익률 <span style="font-weight:400;font-size:11px">부랜드 계산기 취득세 기준 · 양도세 제외 간이 계산</span></div>
+    <div class="card-b">
+      <div class="grid">
+        <div><label>예상 낙찰가 (원)</label><input data-k="bidPrice" data-money oninput="calc()"></div>
+        <div class="span2" style="display:flex;gap:4px;align-items:flex-end">
+          <button onclick="setBid(1)">최저가</button><button onclick="setBid(1.05)">+5%</button><button onclick="setBid(1.1)">+10%</button><button onclick="setBidMarket(0.85)">시세 85%</button></div>
+        <div><label>낙찰 후 주택 수</label><select data-k="houseCount" onchange="calc()"><option value="1">1주택</option><option value="2">2주택</option><option value="3">3주택 이상</option></select></div>
+        <div><label>대출: 낙찰가의 (%)</label><input data-k="loanBidPct" oninput="calc()"></div>
+        <div><label>대출: 감정가의 (%)</label><input data-k="loanAprPct" oninput="calc()"></div>
+        <div><label>대출 금리 (%)</label><input data-k="rate" oninput="calc()"></div>
+        <div><label>수리비 (원)</label><input data-k="repair" data-money oninput="calc()"></div>
+        <div><label>명도비 (원)</label><input data-k="evict" data-money oninput="calc()"></div>
+        <div><label>법무비 · 기타 (원)</label><input data-k="legal" data-money oninput="calc()"></div>
+        <div><label>보유 기간 (개월)</label><input data-k="holdMonths" oninput="calc()"></div>
+      </div>
+      <div class="kpi" id="kpi"></div>
+      <div class="hint">대출은 「낙찰가 기준」과 「감정가 기준」 중 작은 금액으로 계산합니다 (부랜드 계산기와 같은 방식). 정밀 계산은 부랜드 계산기 수익률 분석 탭에서 하세요.</div>
+    </div>
+  </div>
+
+  <!-- 6. 해설 -->
+  <div class="card">
+    <div class="card-h">⑦ 해설 <span class="row" style="gap:6px">
+      <button class="gold" id="btnAI" onclick="aiDraft(false)">✨ AI 초안 작성</button>
+      <button onclick="copyPrompt()">프롬프트 복사</button></span></div>
+    <div class="card-b">
+      <div class="msg" id="aiMsg"></div>
+      <div class="grid">
+        <div class="span-all"><label>한 줄 요약</label><input data-k="oneLine"></div>
+        <div class="span-all"><label>추천 포인트 (한 줄에 하나)</label><textarea data-k="points" style="min-height:90px"></textarea></div>
+        <div class="span-all"><label>주의할 점 (한 줄에 하나)</label><textarea data-k="risks" style="min-height:80px"></textarea></div>
+        <div class="span-all"><label>입찰 전략 · 예상 낙찰가 의견</label><textarea data-k="strategy"></textarea></div>
+        <div class="span-all"><label>입지 분석 (글에 들어가는 문장)</label><textarea data-k="locationText"></textarea></div>
+        <div class="span-all"><label>컨설팅 안내 / 맺음말</label><textarea data-k="closing"></textarea></div>
+        <div class="span-all"><label>하단 고지문</label><textarea data-k="disclaimer"></textarea></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════════ 오른쪽: 미리보기 ═════════════ -->
+<div>
+  <div class="card sticky">
+    <div class="tools">
+      <button class="primary" onclick="copyRich()">📋 카페에 붙여넣기용 복사</button>
+      <button onclick="copyText()">텍스트만 복사</button>
+      <button onclick="saveCardImage()">🖼 요약카드 이미지</button>
+      <button onclick="exportJson()">JSON 저장</button>
+    </div>
+    <div class="msg" id="copyMsg" style="margin:8px 14px 0"></div>
+    <div style="padding:14px"><div class="preview-box" id="preview"></div></div>
+  </div>
+</div>
+</div>
+
+<!-- 설정 -->
+<div class="modal-bg" id="setBg" onclick="if(event.target===this)closeSettings()">
+  <div class="modal">
+    <h3 style="margin:0 0 12px">⚙ 설정</h3>
+    <label>공공데이터포털 인증키 (실거래가) — 부랜드 실거래가 탭과 같은 키를 씁니다</label>
+    <input id="setDataKey" style="margin-bottom:10px">
+    <label>Claude 인증키 (AI 초안 작성용, console.anthropic.com에서 발급)</label>
+    <input id="setAiKey" type="password" style="margin-bottom:10px" placeholder="sk-ant-...">
+    <label>AI 모델</label>
+    <input id="setAiModel" style="margin-bottom:10px" placeholder="claude-sonnet-5-5">
+    <label>PC 수집기 주소</label>
+    <input id="setSrv" style="margin-bottom:10px" placeholder="http://localhost:8765">
+    <label>글쓴이 이름 (글 하단 표시)</label>
+    <input id="setAuthor" style="margin-bottom:10px" placeholder="껀후TV">
+    <div class="hint">인증키는 이 브라우저에만 저장되고 다른 곳으로 보내지 않습니다 (AI 인증키는 Claude에 요청할 때만 사용).</div>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button onclick="closeSettings()">닫기</button><button class="primary" onclick="saveSettings()">저장</button></div>
+  </div>
+</div>
+
+<script>
+/* ════════════════ 기본값 · 상태 ════════════════ */
+const DEFAULTS = {
+  postType:'추천물건', depositRate:'10', houseCount:'1', loanBidPct:'80', loanAprPct:'70', rate:'4.5',
+  repair:'5,000,000', evict:'3,000,000', legal:'1,500,000', holdMonths:'24', assumed:'없음 (전부 소멸)',
+  closing:'이 물건에 대해 더 자세한 권리분석·입찰가 상담이 필요하신 분은 카페 컨설팅 게시판에 신청해 주세요.',
+  disclaimer:'※ 본 글은 법원경매정보 등 공개 자료를 정리한 참고 자료이며, 투자 권유가 아닙니다. 권리관계·시세는 입찰 전 매각물건명세서, 등기부등본, 현장 조사로 반드시 직접 확인하시기 바랍니다. 투자 판단과 그 결과에 대한 책임은 투자자 본인에게 있습니다.'
+};
+let D = {}; let ROWS = {schedule:[], tenants:[]}; let TRADES = []; let CASE = null;
+const LS = {
+  get:(k,d='')=>{try{return localStorage.getItem(k)??d}catch(e){return d}},
+  set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}
+};
+const BUSAN_GU = {'중구':'26110','서구':'26140','동구':'26170','영도구':'26200','부산진구':'26230','동래구':'26260','남구':'26290','북구':'26320','해운대구':'26350','사하구':'26380','금정구':'26410','강서구':'26440','연제구':'26470','수영구':'26500','사상구':'26530','기장군':'26710'};
+const FALLBACK_COURTS = [{code:'B000410',name:'부산지방법원'},{code:'B000414',name:'부산서부지원'},{code:'B000411',name:'울산지방법원'},{code:'B000420',name:'창원지방법원'}];
+
+/* ════════════════ 숫자 도우미 ════════════════ */
+const n = v => { const x = parseFloat(String(v??'').replace(/[^0-9.\-]/g,'')); return isNaN(x)?0:x; };
+const comma = v => Math.round(v).toLocaleString('ko-KR');
+function eok(v){ v=Math.round(n(v)); if(!v) return '-'; const sg=v<0?'-':''; v=Math.abs(v);
+  let e=Math.floor(v/1e8), m=Math.round((v%1e8)/1e4); if(m>=10000){e++;m=0;}
+  if(!e&&!m) return sg+v.toLocaleString('ko-KR')+'원';
+  return sg+(e?e+'억':'')+(m?(e?' ':'')+m.toLocaleString('ko-KR')+'만':'')+'원'; }
+const pct = (a,b)=> b? (a/b*100).toFixed(1)+'%':'-';
+const esc = s => String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const maskName = s => { s=String(s||'').trim(); if(!s) return ''; if(/[㈜()주식회사은행공사]/.test(s)) return s;
+  if(s.length<=2) return s[0]+'*'; return s[0]+'*'.repeat(s.length-2)+s[s.length-1]; };
+function fmtMoneyInput(el){ const v=n(el.value); el.value = v? comma(v):''; }
+
+/* ════════════════ 폼 연결 ════════════════ */
+function bindForm(){
+  document.querySelectorAll('[data-k]').forEach(el=>{
+    if(el.type==='checkbox') return;
+    el.addEventListener('input',()=>{ if(el.hasAttribute('data-money')) { const p=el.selectionStart, len=el.value.length; fmtMoneyInput(el); try{el.setSelectionRange(p+el.value.length-len,p+el.value.length-len)}catch(e){} } D[el.dataset.k]=el.value; render(); });
+    el.addEventListener('change',()=>{ D[el.dataset.k]=el.value; render(); });
+  });
+}
+function fillForm(){
+  document.querySelectorAll('[data-k]').forEach(el=>{ if(el.type==='checkbox'){ el.checked = D[el.dataset.k]==='Y'; return; } el.value = D[el.dataset.k] ?? ''; if(el.hasAttribute('data-money')) fmtMoneyInput(el); });
+  document.getElementById('photoRow').style.display = D.photo? '':'none';
+  renderSchedule(); renderTenants(); calc();
+}
+function setD(k,v){ D[k]=v; const el=document.querySelector(`[data-k="${k}"]`); if(el){ el.value=v??''; if(el.hasAttribute('data-money')) fmtMoneyInput(el);} }
+
+/* ════════════════ 표(기일·임차인) ════════════════ */
+function addRow(t){ ROWS[t].push(t==='schedule'?{date:'',minPrice:'',result:''}:{name:'',moveIn:'',fixed:'',deposit:'',rent:'',demand:'Y'}); t==='schedule'?renderSchedule():renderTenants(); render(); }
+function delRow(t,i){ ROWS[t].splice(i,1); t==='schedule'?renderSchedule():renderTenants(); render(); }
+function updRow(t,i,k,el){ let v=el.value; /* */ if(k==='minPrice'||k==='deposit'||k==='rent'){ fmtMoneyInput(el); v=el.value; } ROWS[t][i][k]=v; if(t==='tenants') updateOpposable(i); calc(); }
+function renderSchedule(){
+  document.getElementById('tb-schedule').innerHTML = ROWS.schedule.map((r,i)=>`<tr>
+    <td style="text-align:center;width:44px">${i+1}차</td>
+    <td><input type="date" value="${esc(r.date)}" onchange="updRow('schedule',${i},'date',this)"></td>
+    <td><input value="${esc(r.minPrice)}" oninput="updRow('schedule',${i},'minPrice',this)"></td>
+    <td><select onchange="updRow('schedule',${i},'result',this)">${['','유찰','매각','변경','연기','취하','불허','미납','진행예정'].map(o=>`<option ${o===r.result?'selected':''}>${o}</option>`).join('')}</select></td>
+    <td style="width:28px"><button class="x" onclick="delRow('schedule',${i})">✕</button></td></tr>`).join('');
+}
+function opposable(t){
+  const base = D.baseRightDate; if(!t.moveIn || !base) return '확인 필요';
+  return t.moveIn < base ? '있음' : '없음';     // 전입 다음날 0시 효력 → 말소기준일 당일 전입은 후순위
+}
+function oppTag(v){ return v==='있음'?'<span class="tag r">있음</span>': v==='없음'?'<span class="tag g">없음</span>':'<span class="tag y">확인 필요</span>'; }
+function updateOpposable(i){ const c=document.getElementById('opp-'+i); if(c) c.innerHTML=oppTag(opposable(ROWS.tenants[i])); }
+function renderTenants(){
+  document.getElementById('tb-tenants').innerHTML = ROWS.tenants.map((r,i)=>`<tr>
+    <td><input value="${esc(r.name)}" oninput="updRow('tenants',${i},'name',this)"></td>
+    <td><input type="date" value="${esc(r.moveIn)}" onchange="updRow('tenants',${i},'moveIn',this)"></td>
+    <td><input type="date" value="${esc(r.fixed)}" onchange="updRow('tenants',${i},'fixed',this)"></td>
+    <td><input value="${esc(r.deposit)}" oninput="updRow('tenants',${i},'deposit',this)"></td>
+    <td><input value="${esc(r.rent)}" oninput="updRow('tenants',${i},'rent',this)"></td>
+    <td><select onchange="updRow('tenants',${i},'demand',this)"><option ${r.demand==='Y'?'selected':''} value="Y">함</option><option ${r.demand==='N'?'selected':''} value="N">안 함</option></select></td>
+    <td id="opp-${i}" style="text-align:center">${oppTag(opposable(r))}</td>
+    <td style="width:28px"><button class="x" onclick="delRow('tenants',${i})">✕</button></td></tr>`).join('');
+}
+
+/* ════════════════ 계산 (부랜드 계산기 취득세 함수와 동일) ════════════════ */
+function getAcqTaxBreakdown(price, houseCount, propType, smallArea){
+  if (propType==='오피스텔'||propType==='상가'||propType==='토지') return {acqRate:0.04,ruralRate:0.002,eduRate:0.004};
+  const hc=parseInt(houseCount); let acqRate,ruralRate,eduRate;
+  if(hc>=3){acqRate=0.12;ruralRate=smallArea?0:0.010;eduRate=0.004;}
+  else if(hc===2){acqRate=0.08;ruralRate=smallArea?0:0.006;eduRate=0.004;}
+  else{ if(price<=600000000)acqRate=0.01; else if(price<900000000)acqRate=(price*2/300000000-3)/100; else acqRate=0.03;
+    ruralRate=smallArea?0:0.002; eduRate=acqRate*0.1; }
+  return {acqRate,ruralRate,eduRate};
+}
+function propTypeOf(u){ u=u||''; if(u.includes('오피스텔'))return'오피스텔'; if(/상가|근린/.test(u))return'상가'; if(u.includes('토지'))return'토지'; return'주택'; }
+let R = {};
+function calc(){
+  const area=n(D.area); document.getElementById('areaPy').value = area? (area/3.3058).toFixed(1)+'평 (전용)':'';
+  const apr=n(D.appraisal), min=n(D.minPrice);
+  document.getElementById('minRate').value = apr&&min? pct(min,apr):'';
+  const dep = min*n(D.depositRate||10)/100; document.getElementById('deposit').value = dep? comma(dep)+'원':'';
+  const bid = n(D.bidPrice)||min;
+  const pt = propTypeOf(D.usage);
+  const t = getAcqTaxBreakdown(bid, D.houseCount||1, pt==='주택'?'아파트':pt, area>0&&area<=85);
+  const acqTax = bid*(t.acqRate+t.ruralRate+t.eduRate);
+  const loan = Math.max(0, Math.min(bid*n(D.loanBidPct)/100, apr*n(D.loanAprPct)/100));
+  const risky = ROWS.tenants.filter(t=>opposable(t)==='있음');
+  // 대항력 있고 배당요구 안 한 임차인 보증금은 전액 인수로 간주 (직접 입력값이 있으면 그 값 사용)
+  const autoAssume = risky.filter(t=>t.demand!=='Y').reduce((a,t)=>a+n(t.deposit),0);
+  const assumeAmt = n(D.assumedDeposit) || autoAssume;
+  const costs = n(D.repair)+n(D.evict)+n(D.legal)+n(D.unpaidFee)+assumeAmt;
+  const equity = bid - loan + acqTax + costs;
+  const monthlyInt = loan*n(D.rate)/100/12;
+  const market=n(D.marketPrice), jeonse=n(D.jeonse);
+  const holdInt = monthlyInt*n(D.holdMonths);
+  const gain = market? market - bid - acqTax - costs - holdInt : 0;
+  const jeonseInvest = jeonse? bid + acqTax + costs - jeonse : 0;
+  R = {risky, autoAssume, assumeAmt, bid, acqTax, acqRate:t.acqRate, loan, costs, equity, monthlyInt, gain, jeonseInvest, roe: equity>0&&market? gain/equity:0,
+       bidRateApr: apr? bid/apr:0, bidRateMkt: market? bid/market:0, minRateMkt: market&&min? min/market:0};
+  document.getElementById('kpi').innerHTML = [
+    ['예상 낙찰가', eok(bid)+(apr?` (감정가 ${pct(bid,apr)})`:'')],
+    ['취득세 등', eok(acqTax)+` (${(t.acqRate*100).toFixed(2)}%)`],
+    ['예상 대출', eok(loan)],
+    ...(assumeAmt?[['인수 보증금'+(n(D.assumedDeposit)?'':' (자동)'), eok(assumeAmt)]]:[]),
+    ['필요 자기자본', eok(equity)],
+    ['월 이자', eok(monthlyInt)],
+    ['시세 대비 낙찰가', market? pct(bid,market):'-'],
+    ['매도 시 세전 차익', market? eok(gain):'시세 입력 필요'],
+    ['자기자본 대비', market&&equity>0? (R.roe*100).toFixed(1)+'%':'-'],
+    ['전세 세팅 시 실투자금', jeonse? eok(jeonseInvest):'전세 입력 필요'],
+  ].map(([a,b])=>`<div><span>${a}</span><b>${b}</b></div>`).join('');
+  render();
+}
+function setBid(r){ const v=Math.ceil(n(D.minPrice)*r/10000)*10000; setD('bidPrice',comma(v)); calc(); }
+function setBidMarket(r){ if(!n(D.marketPrice)) return alert('매매 시세를 먼저 입력해 주세요.'); setD('bidPrice',comma(Math.floor(n(D.marketPrice)*r/100000)*100000)); calc(); }
+
+/* ════════════════ 미리보기 (네이버 카페 붙여넣기용 · 인라인 스타일) ════════════════ */
+const S = {
+  h2:'font-size:17px;font-weight:bold;color:#1a56db;border-left:5px solid #1a56db;padding:2px 0 2px 10px;margin:26px 0 10px;',
+  table:'width:100%;border-collapse:collapse;font-size:14px;margin:6px 0;',
+  th:'background:#f1f5f9;border:1px solid #cbd5e1;padding:8px;text-align:center;font-weight:bold;color:#334155;',
+  td:'border:1px solid #cbd5e1;padding:8px;text-align:center;',
+  p:'font-size:15px;line-height:1.8;margin:6px 0;',
+};
+function lines(s){ return String(s||'').split('\n').map(x=>x.replace(/^\s*[-·•*\d.)]+\s*/,'').trim()).filter(Boolean); }
+function autoTitle(){
+  const loc=(D.address||'').replace(/(광역시|특별시|특별자치시|특별자치도)/,'').split(' ').slice(0,3).join(' ');
+  const py = n(D.area)? ` 전용${(n(D.area)/3.3058).toFixed(0)}평`:'';
+  const fail = n(D.failCount)? ` · ${n(D.failCount)}회 유찰`:'';
+  const bn=(D.buildingName||'').replace(/\s*(제?\s*\d+동)?\s*(제?\s*\d+층)?\s*(제?\s*\d+호)\s*$/,'').trim();
+  return `[${D.postType||'추천물건'}] ${loc} ${bn||D.usage||''}${py}${fail}`.replace(/\s+/g,' ').trim();
+}
+function render(){
+  const apr=n(D.appraisal), min=n(D.minPrice), market=n(D.marketPrice);
+  const title = D.title || autoTitle();
+  const typeColor = (D.postType||'').includes('컨설팅')? '#7c3aed':'#d4a017';
+  let h = '';
+  h += `<div id="sumCard" style="border:2px solid ${typeColor};border-radius:12px;padding:18px;background:#fff;">
+    <div style="display:inline-block;background:${typeColor};color:#fff;font-weight:bold;font-size:13px;padding:3px 10px;border-radius:5px;">${esc(D.postType||'추천물건')}</div>
+    <div style="font-size:20px;font-weight:bold;margin:10px 0 4px;">${esc(title)}</div>
+    ${D.photo&&D.usePhoto==='Y'?`<img src="${esc(D.photo)}" crossorigin="anonymous" style="width:100%;max-height:340px;object-fit:cover;border-radius:8px;margin:6px 0 10px;" alt="물건 사진">`:''}
+    ${D.oneLine?`<div style="font-size:15px;color:#475569;margin-bottom:10px;">${esc(D.oneLine)}</div>`:''}
+    <table style="${S.table}">
+      <tr><th style="${S.th}">사건번호</th><td style="${S.td}">${esc(D.courtName||'')} ${esc(D.caseNo||'')}</td><th style="${S.th}">매각기일</th><td style="${S.td}"><b>${esc(D.saleDate||'-')}</b></td></tr>
+      <tr><th style="${S.th}">용도</th><td style="${S.td}">${esc(D.usage||'-')}</td><th style="${S.th}">전용면적</th><td style="${S.td}">${n(D.area)? n(D.area)+'㎡ ('+(n(D.area)/3.3058).toFixed(1)+'평)':'-'}</td></tr>
+      <tr><th style="${S.th}">감정가</th><td style="${S.td}">${eok(apr)}</td><th style="${S.th}">최저가</th><td style="${S.td}"><b style="color:#dc2626;">${eok(min)}</b> (${pct(min,apr)})</td></tr>
+      <tr><th style="${S.th}">유찰</th><td style="${S.td}">${n(D.failCount)}회</td><th style="${S.th}">시세 대비 최저가</th><td style="${S.td}">${market? '<b>'+pct(min,market)+'</b>':'-'}</td></tr>
+    </table></div>`;
+
+  // 1. 물건 개요
+  h += `<div style="${S.h2}">1. 물건 개요</div><table style="${S.table}">
+    ${[['소재지',D.address],['단지·건물',D.buildingName],['대지권',n(D.landArea)?D.landArea+'㎡':''],['층',D.floor],['준공',D.buildYear?D.buildYear+'년':''],['세대수',D.households],['사건명',D.caseName],['담당',D.dept]]
+      .filter(r=>r[1]).map(r=>`<tr><th style="${S.th}width:110px;">${r[0]}</th><td style="${S.td}text-align:left;">${esc(r[1])}</td></tr>`).join('')}</table>`;
+
+  // 2. 가격 정보 & 기일
+  h += `<div style="${S.h2}">2. 가격 · 진행 내역</div>`;
+  if(ROWS.schedule.length){
+    h += `<table style="${S.table}"><tr><th style="${S.th}">회차</th><th style="${S.th}">매각기일</th><th style="${S.th}">최저가</th><th style="${S.th}">최저가율</th><th style="${S.th}">결과</th></tr>
+    ${ROWS.schedule.map((r,i)=>`<tr><td style="${S.td}">${i+1}차</td><td style="${S.td}">${esc(r.date)}</td><td style="${S.td}">${eok(r.minPrice)}</td><td style="${S.td}">${pct(n(r.minPrice),apr)}</td><td style="${S.td}${r.result==='유찰'?'color:#64748b;':''}${!r.result?'color:#1a56db;font-weight:bold;':''}">${esc(r.result||'진행예정')}</td></tr>`).join('')}</table>`;
+  }
+  h += `<p style="${S.p}">입찰보증금은 최저가의 ${D.depositRate||10}%인 <b>${eok(min*n(D.depositRate||10)/100)}</b>입니다.${D.claimDeadline?` 배당요구종기는 ${esc(D.claimDeadline)}입니다.`:''}${D.salePlace?` (${esc(D.salePlace)})`:''}</p>`;
+  if(D.note) h += `<p style="${S.p}">📌 법원 비고: ${esc(D.note)}</p>`;
+
+  // 3. 권리분석
+  h += `<div style="${S.h2}">3. 권리분석</div><table style="${S.table}">
+    <tr><th style="${S.th}width:110px;">말소기준권리</th><td style="${S.td}text-align:left;">${esc([D.baseRightDate,D.baseRightType,D.baseRightHolder].filter(Boolean).join(' · ')||'확인 필요')}</td></tr>
+    <tr><th style="${S.th}">인수 권리</th><td style="${S.td}text-align:left;">${(R.risky||[]).length && String(D.assumed||'').startsWith('없음') ? '<b style="color:#dc2626;">대항력 있는 임차인 있음 — 보증금 인수 여부 확인 필요</b>' : esc(D.assumed||'')}${D.assumedText?' — '+esc(D.assumedText):''}</td></tr>
+    ${D.occupant?`<tr><th style="${S.th}">점유</th><td style="${S.td}text-align:left;">${esc(D.occupant)}</td></tr>`:''}
+    ${n(D.unpaidFee)?`<tr><th style="${S.th}">미납 관리비</th><td style="${S.td}text-align:left;">${eok(D.unpaidFee)}</td></tr>`:''}</table>`;
+  if(ROWS.tenants.length){
+    h += `<table style="${S.table}"><tr><th style="${S.th}">임차인</th><th style="${S.th}">전입일</th><th style="${S.th}">확정일자</th><th style="${S.th}">보증금/월세</th><th style="${S.th}">배당요구</th><th style="${S.th}">대항력</th></tr>
+    ${ROWS.tenants.map(t=>{const o=opposable(t);return `<tr><td style="${S.td}">${esc(maskName(t.name))}</td><td style="${S.td}">${esc(t.moveIn||'-')}</td><td style="${S.td}">${esc(t.fixed||'-')}</td><td style="${S.td}">${eok(t.deposit)}${n(t.rent)?' / '+eok(t.rent):''}</td><td style="${S.td}">${t.demand==='Y'?'함':'안 함'}</td><td style="${S.td}font-weight:bold;color:${o==='있음'?'#dc2626':o==='없음'?'#059669':'#b45309'};">${o}</td></tr>`}).join('')}</table>`;
+  } else h += `<p style="${S.p}">임차인: ${D.occupant==='소유자 점유'?'없음 (소유자 점유)':'매각물건명세서 기준 확인'}</p>`;
+  if(R.assumeAmt) h += `<p style="${S.p}">⚠️ 낙찰자가 인수할 수 있는 보증금: <b style="color:#dc2626;">${eok(R.assumeAmt)}</b>${n(D.assumedDeposit)?'':' (대항력 있고 배당요구를 하지 않은 임차인 보증금 합계)'} — 아래 투자금 계산에 포함했습니다.</p>`;
+  else if((R.risky||[]).length) h += `<p style="${S.p}">⚠️ 대항력 있는 임차인이 배당요구를 했습니다. 배당에서 보증금 전액을 받지 못하면 남은 금액은 낙찰자가 인수합니다.</p>`;
+
+  // 4. 시세
+  h += `<div style="${S.h2}">4. 시세 분석</div><table style="${S.table}">
+    <tr><th style="${S.th}">매매 시세</th><th style="${S.th}">전세 시세</th><th style="${S.th}">월세</th><th style="${S.th}">시세 대비 최저가</th></tr>
+    <tr><td style="${S.td}"><b>${eok(market)}</b></td><td style="${S.td}">${eok(D.jeonse)}</td><td style="${S.td}">${esc(D.monthly||'-')}</td><td style="${S.td}"><b style="color:#dc2626;">${market?pct(min,market):'-'}</b></td></tr></table>`;
+  if(D.marketBasis) h += `<p style="font-size:13px;color:#64748b;margin:4px 0;">시세 근거: ${esc(D.marketBasis)}</p>`;
+  const tsel = TRADES.filter(t=>t.pick).slice(0,8);
+  if(tsel.length){
+    h += `<table style="${S.table}"><tr><th style="${S.th}">계약월</th><th style="${S.th}">단지</th><th style="${S.th}">전용</th><th style="${S.th}">층</th><th style="${S.th}">거래가</th></tr>
+    ${tsel.map(t=>`<tr><td style="${S.td}">${t.ym}</td><td style="${S.td}">${esc(t.name)}</td><td style="${S.td}">${t.area}㎡</td><td style="${S.td}">${esc(t.floor)}</td><td style="${S.td}">${eok(t.price)}</td></tr>`).join('')}</table>
+    <p style="font-size:12px;color:#94a3b8;margin:2px 0;">출처: 국토교통부 실거래가 공개시스템</p>`;
+  }
+  if(D.locationText) h += `<p style="${S.p}"><b>📍 입지</b><br>${esc(D.locationText).replace(/\n/g,'<br>')}</p>`;
+
+  // 5. 수익률
+  h += `<div style="${S.h2}">5. 예상 낙찰가 · 투자금</div><table style="${S.table}">
+    <tr><th style="${S.th}">예상 낙찰가</th><td style="${S.td}"><b>${eok(R.bid)}</b></td><th style="${S.th}">감정가 대비</th><td style="${S.td}">${R.bidRateApr?(R.bidRateApr*100).toFixed(1)+'%':'-'}</td></tr>
+    <tr><th style="${S.th}">취득세 등</th><td style="${S.td}">${eok(R.acqTax)}</td><th style="${S.th}">예상 대출</th><td style="${S.td}">${eok(R.loan)}</td></tr>
+    <tr><th style="${S.th}">수리·명도·기타${R.assumeAmt?'·인수보증금':''}</th><td style="${S.td}">${eok(R.costs)}</td><th style="${S.th}">필요 자기자본</th><td style="${S.td}"><b style="color:#1a56db;">${eok(R.equity)}</b></td></tr>
+    ${market?`<tr><th style="${S.th}">시세 매도 시 차익</th><td style="${S.td}"><b style="color:${R.gain>=0?'#059669':'#dc2626'};">${eok(R.gain)}</b></td><th style="${S.th}">자기자본 대비</th><td style="${S.td}">${(R.roe*100).toFixed(1)}%</td></tr>`:''}
+    ${n(D.jeonse)?`<tr><th style="${S.th}">전세 세팅 시 실투자금</th><td style="${S.td}" colspan="3"><b>${eok(R.jeonseInvest)}</b></td></tr>`:''}</table>
+    <p style="font-size:12px;color:#94a3b8;margin:2px 0;">※ ${D.houseCount||1}주택 기준 취득세, 대출 낙찰가 ${D.loanBidPct||0}%·감정가 ${D.loanAprPct||0}% 중 작은 금액, 금리 ${D.rate||0}%, 보유 ${D.holdMonths||0}개월 이자 반영, 양도소득세 제외 간이 계산</p>`;
+
+  // 6. 해설
+  const pts=lines(D.points), rks=lines(D.risks);
+  if(pts.length) h += `<div style="${S.h2}">6. 추천 포인트</div>${pts.map(x=>`<p style="${S.p}">✅ ${esc(x)}</p>`).join('')}`;
+  if(rks.length) h += `<div style="${S.h2}">${pts.length?7:6}. 주의할 점</div>${rks.map(x=>`<p style="${S.p}">⚠️ ${esc(x)}</p>`).join('')}`;
+  if(D.strategy) h += `<div style="${S.h2}">입찰 전략</div><p style="${S.p}">${esc(D.strategy).replace(/\n/g,'<br>')}</p>`;
+  if(D.closing) h += `<p style="${S.p}margin-top:22px;background:#f8fafc;border-radius:8px;padding:12px;">${esc(D.closing).replace(/\n/g,'<br>')}</p>`;
+  const author = LS.get('bl_author');
+  if(D.disclaimer) h += `<p style="font-size:12px;color:#94a3b8;line-height:1.7;margin-top:18px;border-top:1px solid #e2e8f0;padding-top:10px;">${esc(D.disclaimer)}${author?'<br>작성: '+esc(author):''}</p>`;
+  document.getElementById('preview').innerHTML = h;
+}
+
+/* ════════════════ PC 수집기 연결 ════════════════ */
+function srvBase(){ if(location.port==='8765') return ''; return LS.get('bl_srv','http://localhost:8765'); }
+let SRV_OK=false;
+async function checkServer(){
+  const b=document.getElementById('srvBadge');
+  try{
+    const ctl=new AbortController(); setTimeout(()=>ctl.abort(),1500);
+    const r=await fetch(srvBase()+'/api/ping',{signal:ctl.signal}); const j=await r.json();
+    SRV_OK = !!j.ok; b.textContent='● PC 수집기 연결됨'; b.className='badge on';
+    loadCourts();
+  }catch(e){ SRV_OK=false; b.textContent='PC 수집기 꺼짐 (파일 열기·직접 입력 가능)'; b.className='badge'; fillCourts(FALLBACK_COURTS); }
+  document.getElementById('btnCollect').disabled = !SRV_OK;
+}
+function fillCourts(list){
+  const sel=document.getElementById('court'), saved=LS.get('bl_court','B000410');
+  sel.innerHTML = list.map(c=>`<option value="${c.code}" ${c.code===saved?'selected':''}>${esc(c.name)}</option>`).join('');
+}
+async function loadCourts(){
+  try{ const j=await (await fetch(srvBase()+'/api/courts')).json(); if(j.ok&&j.courts.length) fillCourts(j.courts); else fillCourts(FALLBACK_COURTS); }
+  catch(e){ fillCourts(FALLBACK_COURTS); }
+}
+function msg(id,type,text){ const m=document.getElementById(id); m.className='msg '+type; m.innerHTML=text; }
+async function collect(){
+  const court=document.getElementById('court').value, no=document.getElementById('caseInput').value.trim();
+  if(!no) return msg('collectMsg','err','사건번호를 입력해 주세요.');
+  LS.set('bl_court',court);
+  const btn=document.getElementById('btnCollect'); btn.disabled=true;
+  msg('collectMsg','info','⏳ 법원경매정보에서 가져오는 중… (차단 방지를 위해 10초 정도 걸립니다)');
+  try{
+    const j=await (await fetch(`${srvBase()}/api/case?court=${encodeURIComponent(court)}&no=${encodeURIComponent(no)}`)).json();
+    if(!j.ok) throw new Error(j.message||'수집 실패');
+    loadCase(j.data);
+    msg('collectMsg','ok',`✔ ${esc(j.data.courtName)} ${esc(j.data.caseNo)} 불러왔습니다. 저장 위치: ${esc(j.data.savedPath||'')}<br>용도·면적·권리관계는 아래에서 채워 주세요 (명세서 붙여넣기 후 AI 초안을 누르면 자동으로 채워집니다).`);
+  }catch(e){ msg('collectMsg','err','✖ '+esc(e.message)); }
+  finally{ btn.disabled=!SRV_OK; }
+}
+function openFile(inp){
+  const f=inp.files[0]; if(!f) return; const rd=new FileReader();
+  rd.onload=()=>{ try{ const j=JSON.parse(rd.result);
+      if(j.kind==='booland-reco-draft'){ D=j.D; ROWS=j.ROWS; TRADES=j.TRADES||[]; fillForm(); renderTrades(); msg('collectMsg','ok','✔ 저장된 글을 불러왔습니다.'); }
+      else { loadCase(j); msg('collectMsg','ok',`✔ ${esc(j.courtName||'')} ${esc(j.caseNo||'')} 파일을 불러왔습니다.`); }
+    }catch(e){ msg('collectMsg','err','✖ 파일을 읽지 못했습니다: '+esc(e.message)); } inp.value=''; };
+  rd.readAsText(f,'utf-8');
+}
+
+/* 수집 JSON → 화면 */
+function loadCase(c){
+  CASE=c;
+  setD('caseNo',c.caseNo); setD('courtName',c.courtName); setD('caseName',c.caseName);
+  setD('dept',[c.dept,c.deptPhone].filter(Boolean).join(' · ')); setD('claimAmount',comma(c.claimAmount||0));
+  setD('claimDeadline',c.claimDeadline||'');
+  const sel=document.getElementById('itemSel');
+  if((c.items||[]).length>1){ sel.style.display=''; sel.innerHTML=c.items.map(it=>`<option value="${it.itemSeq}">물건 ${it.itemSeq}: ${esc((it.address||'').slice(0,30))}</option>`).join(''); }
+  else sel.style.display='none';
+  applyItem((c.items&&c.items[0]||{}).itemSeq||'1');
+}
+function applyItem(seq){
+  const c=CASE; if(!c) return; const it=(c.items||[]).find(x=>x.itemSeq==seq)||{};
+  setD('address',it.address||''); setD('buildingName',it.buildingName||'');
+  if(it.usage) setD('usage',it.usage);
+  if(it.areaMax) setD('area',String(it.areaMax));
+  setD('appraisal',comma(it.appraisal||0)); setD('minPrice',comma(it.minPrice||0));
+  setD('failCount',String(it.failCount||0)); setD('saleDate',it.saleDate||'');
+  setD('salePlace',[it.saleTime,it.salePlace].filter(Boolean).join(' · ')); setD('note',it.note||'');
+  ROWS.schedule = (c.schedule||[]).filter(s=>String(s.itemSeq)==String(seq)).map(s=>({date:s.date,minPrice:comma(s.minPrice),result:s.result||''}));
+  if(!n(D.failCount)) setD('failCount', String(ROWS.schedule.filter(s=>s.result.includes('유찰')).length));
+  // 실거래가 검색칸 채우기
+  const addr=it.address||'';
+  let lawd=it.lawdCd||''; if(!lawd && addr.includes('부산')) for(const g in BUSAN_GU){ if(addr.includes(' '+g+' ')){ lawd=BUSAN_GU[g]; break; } }
+  document.getElementById('lawdCd').value=lawd;
+  const dm=addr.match(/([가-힣0-9]+[동읍면리가])\s/); document.getElementById('tDong').value = it.dong || (dm?dm[1]:'');
+  if(!D.bidPrice) setD('bidPrice',comma(it.minPrice||0));
+  fillForm();
+}
+
+/* ════════════════ 실거래가 (공공데이터포털) ════════════════ */
+const EP={아파트:['RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade','RTMSDataSvcAptRent/getRTMSDataSvcAptRent'],
+  오피스텔:['RTMSDataSvcOffiTrade/getRTMSDataSvcOffiTrade','RTMSDataSvcOffiRent/getRTMSDataSvcOffiRent'],
+  빌라:['RTMSDataSvcRHTrade/getRTMSDataSvcRHTrade','RTMSDataSvcRHRent/getRTMSDataSvcRHRent']};
+async function fetchMonth(path,lawd,ym,key){
+  let all=[],page=1,total=1;
+  while(all.length<total && page<=10){
+    const p=new URLSearchParams({serviceKey:key,LAWD_CD:lawd,DEAL_YMD:ym,pageNo:page,numOfRows:100,_type:'json'});
+    const r=await fetch('https://apis.data.go.kr/1613000/'+path+'?'+p); if(!r.ok) throw new Error('HTTP '+r.status);
+    const d=await r.json(); const b=d?.response?.body; if(!b) throw new Error(d?.response?.header?.resultMsg||'응답 형식 오류');
+    total=b.totalCount||0; let it=Array.isArray(b.items)?b.items:(b.items?.item??[]); if(!Array.isArray(it)) it=it?[it]:[];
+    all=all.concat(it); page++; if(!it.length) break;
+  }
+  return all;
+}
+async function fetchTrades(){
+  let key=LS.get('re_api_key').trim(); if(/%[0-9A-Fa-f]{2}/.test(key)){ try{key=decodeURIComponent(key)}catch(e){} }
+  if(!key){ openSettings(); return msg('tradeMsg','err','공공데이터포털 인증키를 설정에 먼저 넣어 주세요.'); }
+  const lawd=document.getElementById('lawdCd').value.trim(); if(!/^\d{5}$/.test(lawd)) return msg('tradeMsg','err','시군구 코드 5자리를 입력해 주세요. (예: 동래구 26260, 해운대구 26350) — 소재지를 넣고 [주소로 찾기]를 눌러도 됩니다.');
+  const dong=document.getElementById('tDong').value.trim(), name=document.getElementById('tName').value.trim(), jibun=document.getElementById('tJibun').value.trim();
+  const kind = (D.usage||'').includes('오피스텔')?'오피스텔': /빌라|다세대|연립/.test(D.usage||'')?'빌라':'아파트';
+  const months=+document.getElementById('tMonths').value; const yms=[]; const now=new Date();
+  for(let i=0;i<months;i++){ const d=new Date(now.getFullYear(),now.getMonth()-i,1); yms.push(d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')); }
+  msg('tradeMsg','info',`⏳ ${kind} 매매·전월세 ${months}개월치 불러오는 중…`);
+  try{
+    const out=[];
+    for(const [ix,path] of EP[kind].entries()){
+      for(let i=0;i<yms.length;i+=4){
+        const chunk=await Promise.all(yms.slice(i,i+4).map(ym=>fetchMonth(path,lawd,ym,key).then(rows=>rows.map(r=>({r,ym})))));
+        chunk.flat().forEach(({r,ym})=>{
+          const nm=String(r.aptNm||r.offiNm||r.mhouseNm||'').trim(), dn=String(r.umdNm||'').trim();
+          if(dong && !dn.includes(dong)) return; if(name && !nm.includes(name)) return;
+          if(jibun && String(r.jibun||'').trim()!==jibun) return;
+          if(String(r.cdealType||'').trim()==='O') return; // 해제 거래 제외
+          const deposit=n(r.deposit)*1e4, mon=n(r.monthlyRent)*1e4, price=n(r.dealAmount)*1e4;
+          out.push({type: ix===0?'매매': (mon>0?'월세':'전세'), name:nm, dong:dn, area:+parseFloat(r.excluUseAr||0).toFixed(2), floor:String(r.floor||''),
+            ym:`${r.dealYear||ym.slice(0,4)}.${String(r.dealMonth||ym.slice(4)).padStart(2,'0')}`, price: ix===0?price:deposit, rent:mon, pick:false});
+        });
+      }
+    }
+    const area=n(D.area); TRADES = out.sort((a,b)=>b.ym.localeCompare(a.ym));
+    TRADES.forEach(t=>{ t.near = !area || Math.abs(t.area-area)<=3; });
+    const sales=TRADES.filter(t=>t.type==='매매'&&t.near), jeon=TRADES.filter(t=>t.type==='전세'&&t.near);
+    sales.slice(0,6).forEach(t=>t.pick=true);
+    const avg=a=>a.length? a.reduce((s,t)=>s+t.price,0)/a.length:0;
+    const s6=sales.slice(0,6), j6=jeon.slice(0,6);
+    if(s6.length && !n(D.marketPrice)){ setD('marketPrice',comma(Math.round(avg(s6)/1e6)*1e6)); setD('marketBasis',`국토부 실거래 ${area?'동일 면적(±3㎡) ':''}최근 ${s6.length}건 평균 (${s6[s6.length-1].ym}~${s6[0].ym})`); }
+    if(j6.length && !n(D.jeonse)) setD('jeonse',comma(Math.round(avg(j6)/1e6)*1e6));
+    renderTrades(); calc();
+    msg('tradeMsg','ok',`✔ 매매 ${TRADES.filter(t=>t.type==='매매').length}건 · 전월세 ${TRADES.filter(t=>t.type!=='매매').length}건 (면적 비슷한 매매 ${sales.length}건). 체크한 거래가 글에 들어갑니다.`);
+  }catch(e){ msg('tradeMsg','err','✖ 실거래가 조회 실패: '+esc(e.message)+' — 인증키(Encoding 키)와 활용신청 여부를 확인해 주세요.'); }
+}
+function renderTrades(){
+  const box=document.getElementById('tradeBox'); if(!TRADES.length){ box.innerHTML=''; return; }
+  box.innerHTML=`<table class="edit"><tr><th>글에</th><th>구분</th><th>계약</th><th>단지</th><th>전용㎡</th><th>층</th><th>가격</th></tr>${
+    TRADES.slice(0,80).map((t,i)=>`<tr style="${t.near?'':'color:#9ca3af'}"><td style="text-align:center">${t.type==='매매'?`<input type="checkbox" style="width:auto" ${t.pick?'checked':''} onchange="TRADES[${i}].pick=this.checked;render()">`:''}</td><td>${t.type}</td><td>${t.ym}</td><td>${esc(t.name)}</td><td>${t.area}</td><td>${esc(t.floor)}</td><td style="text-align:right">${eok(t.price)}${t.rent?' / '+eok(t.rent):''}</td></tr>`).join('')}</table>`;
+}
+
+/* ════════════════ AI 초안 ════════════════ */
+function buildPrompt(){
+  const data = {
+    글종류:D.postType, 사건:`${D.courtName} ${D.caseNo}`, 사건명:D.caseName, 소재지:D.address, 단지명:D.buildingName, 용도:D.usage,
+    전용면적:D.area, 층:D.floor, 준공:D.buildYear, 감정가:eok(D.appraisal), 최저가:eok(D.minPrice), 최저가율:pct(n(D.minPrice),n(D.appraisal)),
+    유찰:D.failCount, 매각기일:D.saleDate, 기일이력:ROWS.schedule, 청구금액:eok(D.claimAmount), 배당요구종기:D.claimDeadline, 법원비고:D.note,
+    말소기준권리:[D.baseRightDate,D.baseRightType,D.baseRightHolder].filter(Boolean).join(' '), 인수권리:D.assumed+' '+(D.assumedText||''),
+    임차인:ROWS.tenants.map(t=>({전입:t.moveIn,확정:t.fixed,보증금:t.deposit,월세:t.rent,배당요구:t.demand,대항력:opposable(t)})), 점유:D.occupant,
+    매매시세:eok(D.marketPrice), 시세근거:D.marketBasis, 전세:eok(D.jeonse), 월세:D.monthly, 입지메모:D.locationMemo,
+    예상낙찰가:eok(R.bid), 필요자기자본:eok(R.equity), 세전차익:n(D.marketPrice)?eok(R.gain):'', 전세세팅실투자:n(D.jeonse)?eok(R.jeonseInvest):''
+  };
+  return `너는 부산 부동산 경매 전문 강사 겸 컨설턴트다. 네이버 카페 구독자에게 소개할 「${D.postType||'추천물건'}」 글의 해설 부분을 쓴다.
+
+[규칙]
+- 아래 자료와 붙여넣은 원문에 있는 사실만 사용한다. 자료에 없는 수치·호재·학군 등은 지어내지 말고, 필요하면 "현장 확인 필요"라고 쓴다.
+- 쉬운 우리말로, 경매 초보 구독자도 이해할 수 있게 쓴다. 영어 단어는 쓰지 않는다.
+- 투자 권유·수익 보장 표현("무조건", "확정 수익")은 쓰지 않는다.
+- 임차인 실명은 쓰지 않는다.
+
+[물건 자료]
+${JSON.stringify(data,null,1)}
+
+[첨부한 캡처] 함께 보낸 이미지들은 경매 정보 사이트·법원 서류 화면 캡처다. 이미지 속 내용을 꼼꼼히 읽어 위 자료의 빈 부분을 채운다.
+
+[붙여넣은 원문 (매각물건명세서·현황조사서 등)]
+${(D.rawText||'(없음)').slice(0,12000)}
+
+[출력] 아래 형식의 JSON만 출력한다. 원문·캡처에서 확인되지 않는 칸은 빈 문자열("")로 둔다. 금액은 모두 원 단위 숫자로 쓴다 (예: 3억2천만원 → "320000000").
+{
+ "fields": {"caseNo":"2025타경12345", "courtName":"", "caseName":"", "dept":"", "address":"", "buildingName":"",
+   "appraisal":"", "minPrice":"", "failCount":"", "saleDate":"YYYY-MM-DD", "salePlace":"", "claimAmount":"", "claimDeadline":"YYYY-MM-DD", "note":"",
+   "schedule":[{"date":"YYYY-MM-DD","minPrice":"","result":"유찰|매각|변경|진행예정"}],
+   "marketPrice":"캡처에 시세가 있으면", "jeonse":"", "locationMemo":"캡처에서 확인되는 입지 정보",
+   "usage":"아파트|오피스텔|다세대(빌라)|연립(빌라)|단독·다가구|상가|근린생활시설|토지|기타", "area":"전용㎡ 숫자", "landArea":"", "floor":"7 / 15 형식", "buildYear":"", "households":"",
+   "baseRightType":"", "baseRightDate":"YYYY-MM-DD", "baseRightHolder":"", "assumed":"없음 (전부 소멸)|있음|확인 필요", "assumedText":"",
+   "occupant":"소유자 점유|임차인 점유|공실(폐문)|미상", "unpaidFee":"원 단위 숫자",
+   "tenants":[{"name":"","moveIn":"YYYY-MM-DD","fixed":"YYYY-MM-DD","deposit":"원 단위 숫자","rent":"원 단위 숫자","demand":"Y|N"}]},
+ "oneLine":"40자 이내 한 줄 요약",
+ "points":["추천 포인트 3~5개"],
+ "risks":["주의할 점 2~4개"],
+ "strategy":"예상 낙찰가 범위와 입찰 전략 3~5문장",
+ "locationText":"입지 분석 2~4문장 (자료에 근거)"
+}`;
+}
+async function copyPrompt(){ await navigator.clipboard.writeText(buildPrompt()); msg('aiMsg','ok','✔ 프롬프트를 복사했습니다. Claude 대화창에 붙여넣고 (캡처가 있으면 함께 첨부), 받은 JSON을 아래 칸에 붙여넣으면 자동으로 채워집니다.<br><textarea id="aiPaste" placeholder="Claude가 준 JSON 붙여넣기" style="margin-top:6px"></textarea><button style="margin-top:6px" onclick="applyAI(document.getElementById(\'aiPaste\').value)">적용</button>'); }
+async function aiDraft(withImages){
+  const mid = withImages? 'capMsg':'aiMsg';
+  const key=LS.get('bl_ai_key'); if(!key){ openSettings(); return msg(mid,'err','설정에서 Claude 인증키를 먼저 넣어 주세요. 인증키가 없으면 [프롬프트 복사]를 써서 Claude 대화창에 캡처와 함께 붙여넣어도 됩니다.'); }
+  if(withImages && !IMGS.length) return msg(mid,'err','캡처를 먼저 올려 주세요.');
+  AI_MSG = mid; OVERWRITE = withImages && document.getElementById('overwrite').checked;
+  const btn=document.getElementById(withImages?'btnCapture':'btnAI'); btn.disabled=true;
+  msg(mid,'info',`⏳ AI가 ${withImages?'캡처 '+IMGS.length+'장과 ':''}자료를 읽고 정리하는 중… (30초~1분)`);
+  const content = [...(withImages? IMGS.map(im=>({type:'image',source:{type:'base64',media_type:'image/jpeg',data:im.data}})) : []), {type:'text',text:buildPrompt()}];
+  try{
+    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({model:LS.get('bl_ai_model','claude-sonnet-5-5')||'claude-sonnet-5-5',max_tokens:4000,messages:[{role:'user',content}]})});
+    const j=await r.json(); if(!r.ok) throw new Error(j?.error?.message||('HTTP '+r.status));
+    const txt=(j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('');
+    applyAI(txt);
+  }catch(e){ msg(mid,'err','✖ AI 정리 실패: '+esc(e.message)); }
+  finally{ btn.disabled=false; }
+}
+function applyAI(txt){
+  try{
+    const m=String(txt).match(/\{[\s\S]*\}/); if(!m) throw new Error('JSON을 찾지 못했습니다');
+    const o=JSON.parse(m[0]); const f=o.fields||{}; const filled=[];
+    const MONEY=['unpaidFee','appraisal','minPrice','claimAmount','marketPrice','jeonse'];
+    const empty=k=> OVERWRITE || !String(D[k]||'').trim() || D[k]===DEFAULTS[k] || (MONEY.includes(k)&&!n(D[k])) || (k==='failCount'&&!n(D[k]));
+    for(const k of ['caseNo','courtName','caseName','dept','address','buildingName','appraisal','minPrice','failCount','saleDate','salePlace','claimAmount','claimDeadline','note',
+                    'marketPrice','jeonse','locationMemo','usage','area','landArea','floor','buildYear','households','baseRightType','baseRightDate','baseRightHolder','assumed','assumedText','occupant','unpaidFee']){
+      if(f[k] && String(f[k]).trim() && empty(k)){ setD(k, MONEY.includes(k)?comma(n(f[k])):String(f[k]).trim()); filled.push(k); }
+    }
+    if(f.marketPrice && filled.includes('marketPrice') && !D.marketBasis) setD('marketBasis','캡처 자료 기준');
+    if(Array.isArray(f.schedule)&&f.schedule.length&&(OVERWRITE||!ROWS.schedule.length)){
+      ROWS.schedule=f.schedule.map(r=>({date:r.date||'',minPrice:n(r.minPrice)?comma(n(r.minPrice)):'',result:r.result==='진행예정'?'':(r.result||'')})); filled.push('기일');
+    }
+    if(!n(D.bidPrice) && n(D.minPrice)) setD('bidPrice',comma(n(D.minPrice)));
+    if(D.address && !document.getElementById('lawdCd').value){ for(const g in BUSAN_GU){ if(D.address.includes('부산')&&D.address.includes(' '+g+' ')){ document.getElementById('lawdCd').value=BUSAN_GU[g]; break; } }
+      const dm=D.address.match(/([가-힣0-9]+[동읍면리가])\s/); if(dm && !document.getElementById('tDong').value) document.getElementById('tDong').value=dm[1]; }
+    if(Array.isArray(f.tenants)&&f.tenants.length&&(OVERWRITE||!ROWS.tenants.length)){
+      ROWS.tenants=f.tenants.map(t=>({name:t.name||'',moveIn:t.moveIn||'',fixed:t.fixed||'',deposit:n(t.deposit)?comma(n(t.deposit)):'',rent:n(t.rent)?comma(n(t.rent)):'',demand:t.demand==='N'?'N':'Y'})); filled.push('임차인');
+    }
+    if(o.oneLine) setD('oneLine',o.oneLine);
+    if(o.points) setD('points',[].concat(o.points).join('\n'));
+    if(o.risks) setD('risks',[].concat(o.risks).join('\n'));
+    if(o.strategy) setD('strategy',o.strategy);
+    if(o.locationText) setD('locationText',o.locationText);
+    fillForm();
+    msg(AI_MSG,'ok','✔ 정리했습니다. 숫자·날짜·권리관계를 원본과 꼭 대조하고 해설을 다듬어 주세요.'+(filled.length?` (자동으로 채운 항목 ${filled.length}개)`:''));
+    AI_MSG='aiMsg'; OVERWRITE=false;
+  }catch(e){ msg(AI_MSG,'err','✖ 결과를 읽지 못했습니다: '+esc(e.message)); AI_MSG='aiMsg'; OVERWRITE=false; }
+}
+
+/* ════════════════ 부랜드 「경매 물건」 탭에서 받기 ════════════════ */
+const EMBED = (()=>{ try{ return window.parent!==window; }catch(e){ return true; } })();
+async function lookupAddr(showMsg){
+  const q=(D.address||'').replace(/\(.*?\)/g,' ').replace(/\s+\d+동\s+\d+호.*$/,'').replace(/\s+\d+층.*$/,'').trim();
+  if(!q){ if(showMsg) msg('tradeMsg','err','소재지를 먼저 입력해 주세요.'); return; }
+  try{
+    const d=await fetch('https://dapi.kakao.com/v2/local/search/address.json?size=1&query='+encodeURIComponent(q),{headers:{Authorization:'KakaoAK 665c3a3b10292afb05411a6cd25599da'}}).then(r=>r.json());
+    const doc=d.documents&&d.documents[0]; if(!doc) throw new Error('주소를 찾지 못했습니다');
+    const a=doc.address||{}; const lawd=(a.b_code||'').slice(0,5);
+    if(lawd) document.getElementById('lawdCd').value=lawd;
+    if(a.region_3depth_name) document.getElementById('tDong').value=a.region_3depth_name;
+    if(a.main_address_no) document.getElementById('tJibun').value=a.main_address_no+(a.sub_address_no&&a.sub_address_no!=='0'?'-'+a.sub_address_no:'');
+    const bn=doc.road_address&&doc.road_address.building_name; if(bn && !D.buildingName) setD('buildingName',bn);
+    if(showMsg) msg('tradeMsg','ok',`✔ ${esc(a.address_name||q)} → 시군구 ${lawd}, ${esc(a.region_3depth_name||'')} ${esc(document.getElementById('tJibun').value)}`);
+  }catch(e){ if(showMsg) msg('tradeMsg','err','✖ '+esc(e.message)); }
+}
+function usageOf(u3,u2){ u3=u3||''; if(/아파트|주상복합/.test(u3))return'아파트'; if(/오피스텔/.test(u3))return'오피스텔'; if(/다세대/.test(u3))return'다세대(빌라)'; if(/연립/.test(u3))return'연립(빌라)';
+  if(/단독|다가구|다중/.test(u3))return'단독·다가구'; if(/근린|상가|점포|사무/.test(u3))return'근린생활시설'; if(u2==='토지')return'토지'; return u3?'기타':''; }
+function parseMa(ma){ const m=String(ma||'').match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})\.?\s*(.*)$/); if(!m) return {date:'',type:String(ma||'').trim()};
+  return {date:`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`, type:(m[4]||'').replace(/^[.\s]+/,'').trim()}; }
+// 경매 물건 탭(gyeongmae.html)의 물건 한 건을 받아서 채움. photo: 사진 주소
+window.receiveListing = function(r, photo){
+  newDraft(); CASE=null;
+  const ma=parseMa(r.ma);
+  const sp=[].concat(r.sp||[]);
+  const m={caseNo:r.cs||'', courtName:r.ct||'', dept:[r.dp,r.tel].filter(Boolean).join(' · '), address:r.nm||'', usage:usageOf(r.u3,r.u2),
+    area: r.ba!=null? String(r.ba):'', landArea: (r.ba!=null&&r.la!=null)? String(r.la):'',
+    appraisal: comma(r.ap||0), minPrice: comma(r.mn||0), failCount: String(r.uf||0), saleDate: r.dt||'',
+    salePlace: [r.tm,r.plc].filter(Boolean).join(' · '),
+    note: [sp.length?'특수조건: '+sp.join(', '):'', r.ds?'중복·병합: '+r.ds:'', r.sh==='Y'?'지분 매각':'', r.bt==='Y'?'일괄 매각':''].filter(Boolean).join(' / '),
+    baseRightDate: ma.date, baseRightType: ma.type, assumedDeposit: r.ia? comma(r.ia):'', bidPrice: comma(r.mn||0)};
+  if(r.ia){ m.assumed='있음'; m.assumedText='대항력 있는 임차인 보증금 일부 인수 가능 (배당 후 잔액 '+eok(r.ia)+')'; }
+  else if(sp.some(t=>/유치권|법정지상권|선순위|가처분|대항력|임차권/.test(t))) m.assumed='확인 필요';
+  if(sp.length) m.assumedText = (m.assumedText? m.assumedText+' / ':'') + sp.join(', ');
+  // 유찰 횟수로 기일 이력 추정 (저감률은 감정가·최저가로 역산: 20% 또는 30%)
+  const sched=[]; const uf=+r.uf||0;
+  if(r.ap && uf>0){ const step = r.mn? Math.pow(r.mn/r.ap,1/uf):0.8; const cut = Math.abs(step-0.7)<Math.abs(step-0.8)?0.7:0.8;
+    let pr=r.ap; for(let i=0;i<uf;i++){ sched.push({date:'',minPrice:comma(pr),result:'유찰'}); pr=Math.floor(pr*cut/1000)*1000; } }
+  if(r.mn) sched.push({date:r.dt||'',minPrice:comma(r.mn),result:''});
+  ROWS.schedule=sched;
+  // 건물명: 주소 괄호 안 「동,건물명」 또는 지번 뒤 글자에서 층·호 빼기
+  let bn=''; const pm=String(r.nm||'').match(/\(([^)]*)\)\s*$/); if(pm){ const parts=pm[1].split(','); if(parts.length>1) bn=parts.slice(1).join(',').trim(); }
+  if(!bn){ const am=String(r.nm||'').match(/\d+(?:-\d+)?\s+(.+)$/); if(am) bn=am[1].replace(/\(.*\)/,'').replace(/\s*(제?\s*[\d가-힣]*동)?\s*(제?\s*\d+층)?\s*(제?\s*[\d가-힣]+호)\s*$/,'').trim(); }
+  if(bn && !/^\d/.test(bn)) m.buildingName=bn;
+  Object.assign(D,m); D.photo=photo||''; D.usePhoto=photo?'Y':'';
+  fillForm(); lookupAddr(false);
+  msg('capMsg','ok',`✔ 경매 물건 탭에서 ${esc(r.ct||'')} ${esc(r.cs||'')}을(를) 불러왔습니다. 기일 이력의 지난 날짜·임차인 내역은 캡처를 올려 [캡처로 자동 정리]를 누르면 채워집니다.`);
+  window.scrollTo(0,0);
+};
+
+/* ════════════════ 캡처 이미지 ════════════════ */
+let IMGS=[]; let AI_MSG='aiMsg'; let OVERWRITE=false;
+function shrink(file){ return new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>{ const im=new Image(); im.onload=()=>{
+    const MAX=1800, sc=Math.min(1, MAX/Math.max(im.width,im.height)); const cv=document.createElement('canvas');
+    cv.width=Math.round(im.width*sc); cv.height=Math.round(im.height*sc); const g=cv.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,cv.width,cv.height); g.drawImage(im,0,0,cv.width,cv.height);
+    const url=cv.toDataURL('image/jpeg',0.88); res({url,data:url.split(',')[1],name:file.name||'캡처'}); }; im.onerror=rej; im.src=fr.result; }; fr.onerror=rej; fr.readAsDataURL(file); }); }
+async function addImages(files){
+  for(const f of [...files]){ if(!f.type.startsWith('image/')) continue; if(IMGS.length>=12){ msg('capMsg','err','캡처는 최대 12장까지 올릴 수 있습니다.'); break; }
+    try{ IMGS.push(await shrink(f)); }catch(e){} }
+  renderThumbs();
+}
+function renderThumbs(){ document.getElementById('thumbs').innerHTML=IMGS.map((im,i)=>`<div style="position:relative"><img src="${im.url}" style="height:78px;border-radius:6px;border:1px solid var(--border);display:block"><button class="x" style="position:absolute;top:0;right:0;background:#fff;border-radius:0 6px 0 6px" onclick="IMGS.splice(${i},1);renderThumbs()">✕</button></div>`).join('');
+  if(IMGS.length) msg('capMsg','info',`캡처 ${IMGS.length}장 준비됨. [캡처로 자동 정리]를 누르세요.`); }
+function clearImages(){ IMGS=[]; renderThumbs(); document.getElementById('capMsg').className='msg'; }
+(function initDrop(){ const d=document.getElementById('drop');
+  d.addEventListener('dragover',e=>{e.preventDefault();d.style.background='#e8f0fe'});
+  d.addEventListener('dragleave',()=>d.style.background='#f8fbff');
+  d.addEventListener('drop',e=>{e.preventDefault();d.style.background='#f8fbff';addImages(e.dataTransfer.files)});
+  document.addEventListener('paste',e=>{ const fs=[...(e.clipboardData?.items||[])].filter(it=>it.type.startsWith('image/')).map(it=>it.getAsFile()); if(fs.length){ e.preventDefault(); addImages(fs); } });
+})();
+
+/* ════════════════ 복사 · 내보내기 ════════════════ */
+async function copyRich(){
+  const html=document.getElementById('preview').innerHTML, text=document.getElementById('preview').innerText;
+  try{
+    await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([text],{type:'text/plain'})})]);
+  }catch(e){
+    const rng=document.createRange(); rng.selectNodeContents(document.getElementById('preview'));
+    const s=getSelection(); s.removeAllRanges(); s.addRange(rng); document.execCommand('copy'); s.removeAllRanges();
+  }
+  msg('copyMsg','ok','✔ 복사했습니다. 네이버 카페·프리미엄콘텐츠 글쓰기 화면에서 Ctrl+V 하세요. (제목: '+esc(D.title||autoTitle())+')');
+}
+async function copyText(){ await navigator.clipboard.writeText(document.getElementById('preview').innerText); msg('copyMsg','ok','✔ 텍스트만 복사했습니다.'); }
+async function saveCardImage(){
+  const el=document.getElementById('sumCard'); if(!window.html2canvas) return msg('copyMsg','err','이미지 도구를 불러오지 못했습니다 (인터넷 연결 확인).');
+  const c=await html2canvas(el,{scale:2,backgroundColor:'#ffffff'}); const a=document.createElement('a');
+  a.download=`요약카드_${(D.caseNo||'물건').replace(/[\\/:*?"<>|]/g,'')}.png`; a.href=c.toDataURL('image/png'); a.click();
+}
+function exportJson(){
+  const blob=new Blob([JSON.stringify({kind:'booland-reco-draft',savedAt:new Date().toISOString(),D,ROWS,TRADES},null,1)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`추천물건_${(D.caseNo||'새글').replace(/[\\/:*?"<>|]/g,'')}.json`; a.click();
+}
+
+/* ════════════════ 저장한 글 (이 브라우저) ════════════════ */
+function drafts(){ try{return JSON.parse(LS.get('bl_reco_drafts','{}'))}catch(e){return{}} }
+function refreshDrafts(){ const ds=drafts(); document.getElementById('draftSel').innerHTML='<option value="">— 저장한 글 —</option>'+Object.keys(ds).sort((a,b)=>ds[b].at.localeCompare(ds[a].at)).map(k=>`<option value="${esc(k)}">${esc(k)}</option>`).join(''); }
+function saveDraft(){
+  const name=prompt('저장 이름', `${D.caseNo||'새 글'} ${D.buildingName||''}`.trim()); if(!name) return;
+  const ds=drafts(); ds[name]={at:new Date().toISOString(),D,ROWS,TRADES}; LS.set('bl_reco_drafts',JSON.stringify(ds)); refreshDrafts(); document.getElementById('draftSel').value=name;
+}
+function loadDraft(){ const k=document.getElementById('draftSel').value; const d=drafts()[k]; if(!d) return; D=d.D; ROWS=d.ROWS; TRADES=d.TRADES||[]; fillForm(); renderTrades(); }
+function deleteDraft(){ const k=document.getElementById('draftSel').value; if(!k||!confirm(`「${k}」을 삭제할까요?`)) return; const ds=drafts(); delete ds[k]; LS.set('bl_reco_drafts',JSON.stringify(ds)); refreshDrafts(); }
+function newDraft(){ D={...DEFAULTS}; ROWS={schedule:[],tenants:[]}; TRADES=[]; CASE=null; document.getElementById('itemSel').style.display='none'; fillForm(); renderTrades(); }
+
+/* ════════════════ 설정 ════════════════ */
+function openSettings(){ document.getElementById('setDataKey').value=LS.get('re_api_key'); document.getElementById('setAiKey').value=LS.get('bl_ai_key');
+  document.getElementById('setAiModel').value=LS.get('bl_ai_model','claude-sonnet-5-5'); document.getElementById('setSrv').value=LS.get('bl_srv','http://localhost:8765');
+  document.getElementById('setAuthor').value=LS.get('bl_author'); document.getElementById('setBg').style.display='flex'; }
+function closeSettings(){ document.getElementById('setBg').style.display='none'; }
+function saveSettings(){ LS.set('re_api_key',document.getElementById('setDataKey').value.trim()); LS.set('bl_ai_key',document.getElementById('setAiKey').value.trim());
+  LS.set('bl_ai_model',document.getElementById('setAiModel').value.trim()||'claude-sonnet-5-5'); LS.set('bl_srv',document.getElementById('setSrv').value.trim()||'http://localhost:8765');
+  LS.set('bl_author',document.getElementById('setAuthor').value.trim()); closeSettings(); checkServer(); render(); }
+
+/* ════════════════ 예시 ════════════════ */
+function loadSample(){
+  newDraft();
+  loadCase({version:1,caseNo:'2025타경99999',courtName:'부산지방법원',caseName:'부동산임의경매',dept:'경매5계',deptPhone:'051-590-0000',claimAmount:250000000,claimDeadline:'2025-08-20',
+    items:[{itemSeq:'1',address:'부산광역시 동래구 온천동 123-4 예시아파트 105동 1203호',buildingName:'예시아파트 105동 1203호',usage:'아파트',areaMax:84,appraisal:520000000,minPrice:332800000,failCount:2,saleDate:'2026-12-22',saleTime:'10:00',salePlace:'부산지방법원 경매법정',note:'',lawdCd:'26260',dong:'온천동'}],
+    schedule:[{itemSeq:'1',date:'2026-10-13',minPrice:520000000,result:'유찰'},{itemSeq:'1',date:'2026-11-17',minPrice:416000000,result:'유찰'},{itemSeq:'1',date:'2026-12-22',minPrice:332800000,result:''}]});
+  setD('floor','12 / 25'); setD('buildYear','2008'); setD('households','1,200');
+  setD('baseRightType','근저당'); setD('baseRightDate','2019-05-10'); setD('baseRightHolder','○○은행');
+  setD('occupant','임차인 점유'); ROWS.tenants=[{name:'홍길동',moveIn:'2021-03-02',fixed:'2021-03-02',deposit:'300,000,000',rent:'',demand:'Y'}];
+  setD('marketPrice','480,000,000'); setD('marketBasis','예시 값'); setD('jeonse','320,000,000'); setD('monthly','5,000만 / 110만');
+  setD('oneLine','2회 유찰로 시세 대비 70%, 대항력 없는 임차인 배당으로 명도 부담 낮음');
+  setD('points','시세 대비 약 70% 수준의 최저가\n말소기준권리(2019 근저당) 이후 전입한 임차인으로 인수 권리 없음\n임차인이 배당요구를 해서 명도 협의가 비교적 쉬움');
+  setD('risks','관리비 미납 여부 관리사무소 확인 필요\n내부 상태 미확인 — 수리비 여유 있게 잡기');
+  setD('strategy','최근 동일 평형 낙찰가율을 감안하면 최저가 대비 5~8% 높은 3억 5천만 원 안팎이 적정해 보입니다. 경쟁이 몰리면 무리하지 말고 다음 물건을 기다리는 전략을 권합니다.');
+  fillForm();
+}
+
+/* 시작 */
+D={...DEFAULTS}; bindForm(); fillForm(); refreshDrafts();
+if(EMBED){ document.getElementById('collectorCard').style.display='none'; const b=document.getElementById('srvBadge'); b.textContent='⚖ 경매 물건 탭에서 「📝 추천글」로 불러오기'; b.className='badge on'; }
+else checkServer();
+try{ if(window.parent && window.parent.__recoPending){ const p=window.parent.__recoPending; window.parent.__recoPending=null; receiveListing(p.r,p.photo); } }catch(e){}
+</script>
+</body>
+</html>

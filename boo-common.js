@@ -124,6 +124,7 @@ BOO.roadview = (lat, lon) => window.open(`https://map.kakao.com/link/roadview/${
 BOO.tools = r => `<div class="tools">
     ${r.lat != null ? `<button data-act="rv" data-id="${BOO.esc(r.id)}" title="카카오맵 로드뷰 (새 창)">🛣 로드뷰</button>` : ''}
     ${BOO.rpType(r) ? `<button data-act="rp" data-id="${BOO.esc(r.id)}" title="국토교통부 실거래가 (매매·전월세)">📈 실거래가</button>` : ''}
+    ${typeof window.sendToReco === 'function' ? `<button data-act="reco" data-id="${BOO.esc(r.id)}" title="카페·프리미엄콘텐츠용 추천물건 글 만들기">📝 추천글</button>` : ''}
   </div>`;
 
 // ── 📈 실거래가 ─────────────────────────────────────────────
@@ -378,6 +379,7 @@ document.addEventListener('click', e => {
   if (b.dataset.fav) BOO.openFav(r);
   else if (b.dataset.act === 'rv') BOO.roadview(r.lat, r.lon);
   else if (b.dataset.act === 'rp') BOO.openRealPrice(r);
+  else if (b.dataset.act === 'reco' && typeof window.sendToReco === 'function') window.sendToReco(r.id);
 }, true);
 
 // 관심물건 탭 → 「목록·지도에서 보기」

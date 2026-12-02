@@ -578,6 +578,7 @@
   <div class="tab" onclick="showTab('invest')">💰 실투자 수익</div>
   <div class="tab" onclick="showTab('price')">🏠 실거래가 조회</div>
   <div class="tab" onclick="showTab('gongsiga')">🏛 공시가 및 보증보험</div>
+  <div class="tab" onclick="showTab('reco')">📝 추천물건 글</div>
   <div class="tab" onclick="showTab('myeongdo')">🔨 명도 협상</div>
   <div class="tab" onclick="showTab('tax')">📖 세율 참고표</div>
 </div>
@@ -1254,7 +1255,7 @@
     <iframe
       id="gyeongmaeFrame"
       src="about:blank"
-      data-src="gyeongmae.html?v=13"
+      data-src="gyeongmae.html?v=14"
       style="width:100%;height:100%;border:none;display:block;"
       title="경매 물건"
     ></iframe>
@@ -1281,6 +1282,20 @@
       <div style="font-size:15px;font-weight:700;color:var(--blue)">실거래가 조회 로딩 중...</div>
       <div style="font-size:12px;color:var(--gray)">잠시만 기다려 주세요</div>
     </div>
+  </div>
+</div>
+
+<!-- ═══════════════ TAB: 추천물건 글 만들기 (recommend.html — 캡처/경매 물건 → 카페 글 자동 정리) ═══════════════ -->
+<div id="tab-reco" class="page" style="padding:0;">
+  <div style="width:100%;height:calc(100vh - 120px);min-height:600px;position:relative;">
+    <iframe
+      id="recoFrame"
+      src="about:blank"
+      data-src="recommend.html?v=1"
+      style="width:100%;height:100%;border:none;display:block;"
+      allow="clipboard-write; clipboard-read"
+      title="추천물건 글 만들기"
+    ></iframe>
   </div>
 </div>
 
@@ -4818,6 +4833,10 @@ function showTab(name, tabEl) {
     window._gongsigaLoaded = true;
     _initGongsigaEmbed();
   }
+  if (name === 'reco') {
+    const frame = document.getElementById('recoFrame');
+    if (frame && frame.src === 'about:blank') frame.src = frame.dataset.src;
+  }
   if (name === 'myeongdo') {
     const frame = document.getElementById('myeongdoFrame');
     if (frame && frame.src === 'about:blank') {
@@ -5173,6 +5192,16 @@ document.addEventListener('DOMContentLoaded', () => {
   const first = [...document.querySelectorAll('.tab')].find(t => (t.getAttribute('onclick') || '').includes("showTab('gyeongmae')"));
   if (first && document.getElementById('tab-gyeongmae').classList.contains('active')) showTab('gyeongmae', first);
 });
+
+// ── 경매 물건 탭 → 📝 추천물건 글 탭으로 보내기 (gyeongmae.html 에서 호출) ──
+function receiveReco(r, photo) {
+  const tabEl = [...document.querySelectorAll('.tab')].find(t => (t.getAttribute('onclick') || '').includes("showTab('reco')"));
+  showTab('reco', tabEl);
+  const frame = document.getElementById('recoFrame');
+  const w = frame && frame.contentWindow;
+  if (w && typeof w.receiveListing === 'function') w.receiveListing(r, photo);
+  else window.__recoPending = { r, photo };   // 아직 안 열렸으면 recommend.html 이 시작할 때 가져감
+}
 
 // ── 공매·경매 물건 탭 → 수익률 분석으로 보내기 (gongmae.html / gyeongmae.html 에서 호출) ──
 function receiveGongmae(it) {
