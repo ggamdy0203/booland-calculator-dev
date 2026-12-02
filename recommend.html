@@ -132,6 +132,7 @@
         <div><label>법원</label><input data-k="courtName"></div>
         <div><label>담당계 · 전화</label><input data-k="dept"></div>
         <div><label>사건명</label><input data-k="caseName" placeholder="부동산임의경매"></div>
+        <div><label>채권자</label><input data-k="creditor" placeholder="주택도시보증공사"></div>
         <div class="span2"><label>소재지</label><input data-k="address"></div>
         <div><label>단지·건물명</label><input data-k="buildingName"></div>
         <div><label>용도</label><select data-k="usage"><option></option><option>아파트</option><option>오피스텔</option><option>다세대(빌라)</option><option>연립(빌라)</option><option>단독·다가구</option><option>상가</option><option>근린생활시설</option><option>토지</option><option>기타</option></select></div>
@@ -183,7 +184,11 @@
       <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center">
         <b style="font-size:12px">임차인 현황 <span style="font-weight:400;color:var(--muted)">(글에는 이름이 자동으로 가려집니다)</span></b><button onclick="addRow('tenants')">+ 임차인 추가</button>
       </div>
-      <table class="edit" style="margin-top:6px"><thead><tr><th>이름</th><th>전입일</th><th>확정일자</th><th>보증금(원)</th><th>월세(원)</th><th>배당요구</th><th>대항력</th><th></th></tr></thead><tbody id="tb-tenants"></tbody></table>
+      <div style="overflow-x:auto"><table class="edit" style="margin-top:6px;min-width:820px"><thead><tr><th>이름</th><th>전입일</th><th>확정일자</th><th>배당요구</th><th>배당요구일</th><th>보증금(원)</th><th>월세(원)</th><th>비고</th><th>대항력</th><th></th></tr></thead><tbody id="tb-tenants"></tbody></table></div>
+      <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center">
+        <b style="font-size:12px">등기 권리 <span style="font-weight:400;color:var(--muted)">(등기부·탱크옥션 등기 표 · 개인 권리자 이름은 글에서 가려짐)</span></b><button onclick="addRow('rights')">+ 권리 추가</button>
+      </div>
+      <div style="overflow-x:auto"><table class="edit" style="margin-top:6px;min-width:640px"><thead><tr><th>접수일</th><th>권리종류</th><th>권리자</th><th>금액(원)</th><th>매각 후</th><th></th></tr></thead><tbody id="tb-rights"></tbody></table></div>
       <div class="grid" style="margin-top:10px">
         <div><label>점유 형태</label><select data-k="occupant"><option></option><option>소유자 점유</option><option>임차인 점유</option><option>공실(폐문)</option><option>미상</option></select></div>
         <div><label>인수 예상 보증금 (원)</label><input data-k="assumedDeposit" data-money></div>
@@ -311,7 +316,7 @@ const DEFAULTS = {
   disclaimer:'※ 공개 자료를 정리한 참고용 글이며 투자 권유가 아닙니다. 입찰 전 서류와 현장을 반드시 직접 확인하세요.',
   disclaimerLong:'※ 본 글은 법원경매정보 등 공개 자료를 정리한 참고 자료이며, 투자 권유가 아닙니다. 권리관계·시세는 입찰 전 매각물건명세서, 등기부등본, 현장 조사로 반드시 직접 확인하시기 바랍니다. 투자 판단과 그 결과에 대한 책임은 투자자 본인에게 있습니다.'
 };
-let D = {}; let ROWS = {schedule:[], tenants:[]}; let TRADES = []; let CASE = null;
+let D = {}; let ROWS = {schedule:[], tenants:[], rights:[]}; let TRADES = []; let CASE = null;
 const LS = {
   get:(k,d='')=>{try{return localStorage.getItem(k)??d}catch(e){return d}},
   set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}
@@ -345,14 +350,25 @@ function afterEdit(k){ if(k==='baseRightDate') renderTenants(); calc(); }
 function fillForm(){
   document.querySelectorAll('[data-k]').forEach(el=>{ if(el.type==='checkbox'){ el.checked = D[el.dataset.k]==='Y'; return; } el.value = D[el.dataset.k] ?? ''; if(el.hasAttribute('data-money')) fmtMoneyInput(el); });
   document.getElementById('photoRow').style.display = D.photo? '':'none';
-  renderSchedule(); renderTenants(); calc();
+  ROWS.rights=ROWS.rights||[]; renderSchedule(); renderTenants(); renderRights(); calc();
 }
 function setD(k,v){ D[k]=v; const el=document.querySelector(`[data-k="${k}"]`); if(el){ el.value=v??''; if(el.hasAttribute('data-money')) fmtMoneyInput(el);} }
 
 /* ════════════════ 표(기일·임차인) ════════════════ */
-function addRow(t){ ROWS[t].push(t==='schedule'?{date:'',minPrice:'',result:''}:{name:'',moveIn:'',fixed:'',deposit:'',rent:'',demand:'Y'}); t==='schedule'?renderSchedule():renderTenants(); render(); }
-function delRow(t,i){ ROWS[t].splice(i,1); t==='schedule'?renderSchedule():renderTenants(); render(); }
-function updRow(t,i,k,el){ let v=el.value; /* */ if(k==='minPrice'||k==='deposit'||k==='rent'){ fmtMoneyInput(el); v=el.value; } ROWS[t][i][k]=v; if(t==='tenants') updateOpposable(i); calc(); }
+function rerow(t){ t==='schedule'?renderSchedule(): t==='rights'? renderRights() : renderTenants(); }
+function addRow(t){ ROWS[t]=ROWS[t]||[]; ROWS[t].push(t==='schedule'?{date:'',minPrice:'',result:''}: t==='rights'? {date:'',type:'',holder:'',amount:'',status:''} :{name:'',moveIn:'',fixed:'',deposit:'',rent:'',demand:'Y',demandDate:'',note:''}); rerow(t); render(); }
+function delRow(t,i){ ROWS[t].splice(i,1); rerow(t); render(); }
+function updRow(t,i,k,el){ let v=el.value; if(k==='minPrice'||k==='deposit'||k==='rent'||k==='amount'){ fmtMoneyInput(el); v=el.value; } ROWS[t][i][k]=v; if(t==='tenants') updateOpposable(i); calc(); }
+function renderRights(){
+  ROWS.rights=ROWS.rights||[];
+  document.getElementById('tb-rights').innerHTML = ROWS.rights.map((r,i)=>`<tr>
+    <td><input type="date" value="${esc(r.date)}" onchange="updRow('rights',${i},'date',this)"></td>
+    <td><input value="${esc(r.type)}" placeholder="근저당권설정" oninput="updRow('rights',${i},'type',this)"></td>
+    <td><input value="${esc(r.holder)}" oninput="updRow('rights',${i},'holder',this)"></td>
+    <td><input value="${esc(r.amount)}" oninput="updRow('rights',${i},'amount',this)"></td>
+    <td><select onchange="updRow('rights',${i},'status',this)">${[['','자동'],['말소기준','말소기준'],['소멸','소멸'],['인수','인수'],['잔액 인수','잔액 인수']].map(([v,l])=>`<option value="${v}" ${v===(r.status||'')?'selected':''}>${l}</option>`).join('')}</select></td>
+    <td style="width:28px"><button class="x" onclick="delRow('rights',${i})">✕</button></td></tr>`).join('');
+}
 function renderSchedule(){
   document.getElementById('tb-schedule').innerHTML = ROWS.schedule.map((r,i)=>`<tr>
     <td style="text-align:center;width:44px">${i+1}차</td>
@@ -372,9 +388,11 @@ function renderTenants(){
     <td><input value="${esc(r.name)}" oninput="updRow('tenants',${i},'name',this)"></td>
     <td><input type="date" value="${esc(r.moveIn)}" onchange="updRow('tenants',${i},'moveIn',this)"></td>
     <td><input type="date" value="${esc(r.fixed)}" onchange="updRow('tenants',${i},'fixed',this)"></td>
+    <td><select onchange="updRow('tenants',${i},'demand',this)"><option ${r.demand==='Y'?'selected':''} value="Y">함</option><option ${r.demand==='N'?'selected':''} value="N">안 함</option></select></td>
+    <td><input type="date" value="${esc(r.demandDate||'')}" onchange="updRow('tenants',${i},'demandDate',this)"></td>
     <td><input value="${esc(r.deposit)}" oninput="updRow('tenants',${i},'deposit',this)"></td>
     <td><input value="${esc(r.rent)}" oninput="updRow('tenants',${i},'rent',this)"></td>
-    <td><select onchange="updRow('tenants',${i},'demand',this)"><option ${r.demand==='Y'?'selected':''} value="Y">함</option><option ${r.demand==='N'?'selected':''} value="N">안 함</option></select></td>
+    <td><input value="${esc(r.note||'')}" placeholder="임차권등기자" oninput="updRow('tenants',${i},'note',this)"></td>
     <td id="opp-${i}" style="text-align:center">${oppTag(opposable(r))}</td>
     <td style="width:28px"><button class="x" onclick="delRow('tenants',${i})">✕</button></td></tr>`).join('');
 }
@@ -456,6 +474,17 @@ function levels(){
   if(!ev){ ev = risky.length? '어려움' : D.occupant==='소유자 점유'? '보통' : ten.length&&ten.every(t=>t.demand==='Y')? '쉬움' : D.occupant==='공실(폐문)'? '보통' : '보통'; }
   return {right, ev};
 }
+function maskHolder(h){ h=String(h||'').trim(); if(!h) return '';
+  if(/(은행|공사|세무서|시청|구청|군청|광역시|특별시|[가-힣]+시|[가-힣]+구\b|조합|금고|캐피탈|주식회사|㈜|\(주\)|공단|보증|카드|저축|농협|수협|신협|새마을|대부|보험|국가|국민|청장|법원|공사|재단|회사)/.test(h)) return h;
+  return h.replace(/^([가-힣])([가-힣]{1,3})/, (m,a,b)=> a + (b.length>1? '*'.repeat(b.length-1)+b.slice(-1) : '*')); }
+function rightStatus(r){
+  if(r.status) return r.status;
+  const base=D.baseRightDate;
+  if(base && r.date===base && /근저당|저당|가압류|압류|담보가등기|경매/.test(r.type||'')) return '말소기준';
+  if(/임차권/.test(r.type||'')){ const t=ROWS.tenants.find(t=>opposable(t)==='있음'); if(t) return '잔액 인수'; }
+  if(base && r.date && r.date<base && !/근저당|저당|가압류|압류|담보가등기|경매/.test(r.type||'')) return '인수';
+  return '소멸';
+}
 const LV = v => v==='쉬움'?'🟢 쉬움': v==='어려움'?'🔴 어려움':'🟡 보통';
 function shortTitle(){
   const loc=(D.address||'').replace(/(광역시|특별시|특별자치시|특별자치도)/,'').split(' ').slice(0,3).join(' ');
@@ -473,7 +502,8 @@ function renderShort(mode){
   const title = D.title || shortTitle();
   const L = levels();
   const P = 'font-size:16px;line-height:1.75;margin:4px 0;color:#1f2937;';
-  const H = 'font-size:18px;font-weight:bold;margin:28px 0 10px;color:#111827;';
+  const H = STD? 'font-size:18px;font-weight:bold;color:#1b2340;margin:18px 0 8px;border-left:5px solid #f59e0b;padding-left:10px;' : 'font-size:18px;font-weight:bold;margin:28px 0 10px;color:#111827;';
+  const SPC = STD? '<p style="margin:0;line-height:1;">&nbsp;</p>' : '';
   const cellL = 'padding:10px 4px 2px;text-align:center;font-size:13px;color:#6b7280;border:none;';
   const cellV = 'padding:0 4px 12px;text-align:center;font-size:19px;font-weight:bold;color:#111827;border:none;';
   const dd = D.saleDate? (()=>{ const d=new Date(D.saleDate+'T00:00:00'); return isNaN(d)? D.saleDate : `${d.getMonth()+1}.${d.getDate()}(${'일월화수목금토'[d.getDay()]})`; })() : '-';
@@ -491,52 +521,103 @@ function renderShort(mode){
       <tr><td style="${cellV}">${wonShort(apr)}</td><td style="${cellV}color:#dc2626;">${wonShort(min)}</td>
           <td style="${cellV}color:#dc2626;">${market? Math.round(min/market*100)+'%' : (apr? Math.round(min/apr*100)+'%':'-')}</td><td style="${cellV}">${esc(dd)}</td></tr>
     </table>
-    <p style="font-size:13.5px;color:#6b7280;margin:4px 0 0;text-align:center;">${esc((D.address||'').replace(/(광역시|특별시)/,'').split(' ').slice(0,3).join(' '))}${sub?' · '+esc(sub):''}</p>
+    ${STD?'':`<p style="font-size:13.5px;color:#6b7280;margin:4px 0 0;text-align:center;">${esc((D.address||'').replace(/(광역시|특별시)/,'').split(' ').slice(0,3).join(' '))}${sub?' · '+esc(sub):''}</p>`}
   </div>`;
   if(STD){
-    const KL='padding:7px 10px;font-size:14px;color:#6b7280;border-bottom:1px solid #eef0f3;width:88px;vertical-align:top;white-space:nowrap;';
-    const KV='padding:7px 10px;font-size:15px;color:#1f2937;border-bottom:1px solid #eef0f3;line-height:1.55;';
-    const rowsI=[];
-    if(D.address) rowsI.push(['소재지', esc(D.address.replace(/(광역시|특별시)/,''))]);
-    const ar=[n(D.area)?`전용 ${(+n(D.area)).toFixed(2).replace(/\.?0+$/,'')}㎡ (${(n(D.area)/3.3058).toFixed(1)}평)`:'', n(D.landArea)?`대지권 ${D.landArea}㎡`:''].filter(Boolean).join(' · ');
-    if(ar) rowsI.push(['면적', ar]);
-    const bi=[D.floor?String(D.floor).replace(/\s*\/\s*/,'/')+'층':'', D.buildYear?D.buildYear+'년 준공':'', D.households?D.households+'세대':''].filter(Boolean).join(' · ');
-    if(bi) rowsI.push(['건물', esc(bi)]);
-    const sc=ROWS.schedule.filter(r=>n(r.minPrice));
-    if(sc.length>1){ rowsI.push(['진행', sc.map((r,i)=>{ const v=wonShort(r.minPrice); return !r.result&&i===sc.length-1? `<b style="color:#dc2626;">이번 ${v}</b>` : (i===0?'신건 ':'')+v; }).join(' → ')]); }
-    if(rowsI.length) h += `<p style="${H}">📋 물건 한눈에</p><table style="width:100%;border-collapse:collapse;">${rowsI.map(([k,v])=>`<tr><td style="${KL}">${k}</td><td style="${KV}">${v}</td></tr>`).join('')}</table>`;
+    /* ── 부랜드 색: 남색 #1b2340 · 주황 #f59e0b ── */
+    const NAVY='#1b2340', ORG='#f59e0b';
+    const SP = '<p style="margin:0;line-height:1;">&nbsp;</p>';
+    const HD = t => `${SP}<p style="font-size:18px;font-weight:bold;color:${NAVY};margin:18px 0 8px;border-left:5px solid ${ORG};padding-left:10px;">${t}</p>`;
+    const TB = 'width:100%;border-collapse:collapse;border-top:2px solid '+NAVY+';font-size:14.5px;';
+    const TH = 'background:#f3f5fa;color:#4b5563;font-weight:bold;padding:10px 8px;border-bottom:1px solid #e3e6ee;text-align:center;white-space:nowrap;';
+    const TD = 'padding:10px 10px;border-bottom:1px solid #e3e6ee;color:#1f2937;line-height:1.5;';
+    const pyeong = v => (n(v)/3.3058).toFixed(1)+'평';
+    const per = (price, area) => n(price)&&n(area)? `<br><span style="font-size:12.5px;color:#6b7280;">평당 ${Math.round(n(price)/(n(area)/3.3058)/1e4).toLocaleString('ko-KR')}만</span>`:'';
+    const pill = (t,bg,fg) => `<span style="background:${bg};color:${fg};font-weight:bold;font-size:12.5px;padding:2px 8px;border-radius:10px;">${t}</span>`;
 
-    // 권리 요약
-    const rl=[];
-    if(D.baseRightDate||D.baseRightType) rl.push(`말소기준권리: ${esc([D.baseRightDate&&D.baseRightDate.replace(/-/g,'.'),D.baseRightType].filter(Boolean).join(' '))}`);
+    /* 물건 한눈에 */
+    const cells=[];
+    cells.push(['건물면적', n(D.area)? `${(+n(D.area)).toFixed(2).replace(/\.?0+$/,'')}㎡ <span style="color:#6b7280;">(${pyeong(D.area)})</span>`:'-']);
+    cells.push(['대지권', n(D.landArea)? `${(+n(D.landArea)).toFixed(2).replace(/\.?0+$/,'')}㎡ <span style="color:#6b7280;">(${pyeong(D.landArea)})</span>`:'-']);
+    cells.push(['층 / 준공', esc([D.floor?String(D.floor).replace(/\s*\/\s*/,'/')+'층':'', D.buildYear?D.buildYear+'년':''].filter(Boolean).join(' · ')||'-')]);
+    cells.push(['세대수', esc(D.households? String(D.households).replace(/세대$/,'')+'세대':'-')]);
+    cells.push(['감정가', `<b>${eok(apr)}</b>${per(apr,D.area)}`]);
+    cells.push(['최저가', `<b style="color:#dc2626;">${eok(min)}</b> <span style="color:#dc2626;">(${apr?Math.round(min/apr*1000)/10:'-'}%)</span>${per(min,D.area)}`]);
+    cells.push(['입찰보증금', `${eok(min*n(D.depositRate||10)/100)} <span style="color:#6b7280;">(${D.depositRate||10}%)</span>`]);
+    cells.push(['경매 구분', esc([D.caseName&&D.caseName.replace(/^부동산/,''), D.creditor&&('채권자 '+maskHolder(D.creditor))].filter(Boolean).join(' · ')||'-')]);
+    let gt = `<table style="${TB}">`;
+    gt += `<tr><td colspan="4" style="padding:10px 10px;border-bottom:1px solid #e3e6ee;background:#fffaf0;">${pill(esc(D.usage||'물건'),NAVY,'#fff')} <b style="font-size:15px;color:${NAVY};">${esc((D.address||'').replace(/(광역시|특별시)/,''))}</b>
+            ${D.saleDate?`<br><span style="font-size:13px;color:#6b7280;">매각기일 <b style="color:${NAVY};">${esc(D.saleDate.replace(/-/g,'.'))}${D.salePlace?' '+esc(String(D.salePlace).split('·')[0].trim()):''}</b> · ${esc(D.courtName||'')} ${esc(D.caseNo||'')}</span>`:''}</td></tr>`;
+    for(let i=0;i<cells.length;i+=2){
+      const a=cells[i], b=cells[i+1]||['',''];
+      gt += `<tr><td style="${TH}width:17%;">${a[0]}</td><td style="${TD}width:33%;">${a[1]}</td><td style="${TH}width:17%;">${b[0]}</td><td style="${TD}width:33%;">${b[1]}</td></tr>`;
+    }
+    const sc=ROWS.schedule.filter(r=>n(r.minPrice));
+    if(sc.length){
+      gt += `<tr><td style="${TH}">진행</td><td colspan="3" style="${TD}">${sc.map((r,i)=>{ const v=wonShort(r.minPrice); const cur=!r.result&&i===sc.length-1;
+        return cur? pill('이번 '+v,'#fee2e2','#b91c1c') : `<span style="color:${r.result==='유찰'?'#6b7280':'#1f2937'};">${i===0?'신건 ':''}${v}${r.result&&r.result!=='유찰'?' '+esc(r.result):''}</span>`; }).join(' <span style="color:#cbd5e1;">›</span> ')}</td></tr>`;
+    }
+    gt += `</table>`;
+    h += HD('물건 한눈에') + gt;
+
+    /* 권리 요약 */
+    const base = D.baseRightDate;
+    let rh = '';
+    rh += `<p style="font-size:14.5px;margin:4px 0 8px;color:#374151;">말소기준권리 <b style="color:${NAVY};">${esc([base&&base.replace(/-/g,'.'),D.baseRightType].filter(Boolean).join(' ')||'확인 필요')}</b>${D.claimDeadline?` <span style="color:#9ca3af;">|</span> 배당요구종기 <b style="color:${NAVY};">${esc(D.claimDeadline.replace(/-/g,'.'))}</b>`:''}</p>`;
+    // 임차인 현황
     if(ROWS.tenants.length){
+      rh += `<table style="${TB}"><tr><td style="${TH}">임차인</td><td style="${TH}">전입 · 확정 · 배당</td><td style="${TH}">보증금</td><td style="${TH}">대항력</td><td style="${TH}">판단</td></tr>`;
       ROWS.tenants.forEach((t,i)=>{ const o=opposable(t);
-        rl.push(`임차인${ROWS.tenants.length>1?' '+(i+1):''}: 보증금 ${wonShort(t.deposit)}${n(t.rent)?' / 월 '+wonShort(t.rent):''} · 대항력 <b style="color:${o==='있음'?'#dc2626':o==='없음'?'#059669':'#b45309'};">${o}</b> · 배당요구 ${t.demand==='Y'?'함':'안 함'}`); });
-    } else if(D.occupant) rl.push(`점유: ${esc(D.occupant)}`);
+        const risk = o==='있음' ? (t.demand==='Y'? pill('⚠ 미배당분 인수','#fee2e2','#b91c1c') : pill('⚠ 전액 인수 위험','#fee2e2','#b91c1c'))
+                   : o==='없음' ? pill('✓ 인수 없음','#dcfce7','#15803d') : pill('확인 필요','#fef3c7','#b45309');
+        const dates = [`전입 ${t.moveIn?t.moveIn.replace(/-/g,'.'):'미상'}`, `확정 ${t.fixed?t.fixed.replace(/-/g,'.'):'미상'}`, `배당 ${t.demand==='Y'?(t.demandDate?t.demandDate.replace(/-/g,'.'):'요구함'):'없음'}`];
+        rh += `<tr><td style="${TD}text-align:center;">임차인 ${i+1}${t.note?`<br><span style="font-size:12.5px;color:#6b7280;">${esc(t.note)}</span>`:''}</td>
+          <td style="${TD}font-size:13.5px;">${dates.join('<br>')}</td>
+          <td style="${TD}text-align:right;white-space:nowrap;">${n(t.deposit)?eok(t.deposit):'미상'}${n(t.rent)?`<br><span style="font-size:12.5px;color:#6b7280;">월 ${eok(t.rent)}</span>`:''}</td>
+          <td style="${TD}text-align:center;font-weight:bold;color:${o==='있음'?'#dc2626':o==='없음'?'#15803d':'#b45309'};">${o}</td>
+          <td style="${TD}text-align:center;">${risk}</td></tr>`;
+      });
+      rh += `</table>`;
+    } else rh += `<p style="font-size:14.5px;margin:4px 0;color:#374151;">임차인: ${D.occupant? esc(D.occupant):'서류 기준 확인'}</p>`;
+    // 등기 권리
+    const RG = (ROWS.rights||[]).filter(r=>r.type||r.date);
+    if(RG.length){
+      rh += `<p style="font-size:14.5px;font-weight:bold;color:${NAVY};margin:16px 0 6px;">등기 권리</p>`;
+      rh += `<table style="${TB}"><tr><td style="${TH}">접수일</td><td style="${TH}">권리</td><td style="${TH}">권리자</td><td style="${TH}">금액</td><td style="${TH}">매각 후</td></tr>`;
+      RG.forEach(r=>{ const st=rightStatus(r);
+        const badge = st==='말소기준'? pill('말소기준',NAVY,'#fff') : st==='소멸'? `<span style="color:#9ca3af;">소멸</span>` : st==='인수'? pill('인수','#fee2e2','#b91c1c') : pill('⚠ 잔액 인수','#fee2e2','#b91c1c');
+        const bg = st==='말소기준'? 'background:#fffaf0;' : (st!=='소멸'? 'background:#fff5f5;':'');
+        rh += `<tr><td style="${TD}${bg}text-align:center;white-space:nowrap;">${esc((r.date||'').replace(/-/g,'.'))}</td><td style="${TD}${bg}">${esc(r.type||'')}</td>
+          <td style="${TD}${bg}">${esc(maskHolder(r.holder))}</td><td style="${TD}${bg}text-align:right;white-space:nowrap;">${n(r.amount)?eok(r.amount):'-'}</td><td style="${TD}${bg}text-align:center;">${badge}</td></tr>`;
+      });
+      rh += `</table>`;
+    }
+    // 결론 한 줄
     const spm=String(D.note||'').match(/특수조건:\s*([^/]+)/);
-    if(spm) rl.push(`특수조건: ${esc(spm[1].trim())}`);
-    if(R.assumeAmt || String(D.assumed||'').startsWith('있음')) rl.push(`인수 가능 권리: <b style="color:#dc2626;">있음</b> <span style="color:#6b7280;">(규모와 대응 방법은 컨설팅에서)</span>`);
-    else if(String(D.assumed||'').startsWith('확인')) rl.push(`인수 가능 권리: <b style="color:#b45309;">확인 필요</b>`);
-    else if(D.baseRightDate) rl.push(`인수 가능 권리: <b style="color:#059669;">없음</b> (서류 기준)`);
-    if(rl.length) h += `<p style="${H}">⚖️ 권리 요약</p>` + rl.map(x=>`<p style="${P}">· ${x}</p>`).join('');
+    const bad = R.assumeAmt || String(D.assumed||'').startsWith('있음') || RG.some(r=>rightStatus(r)!=='소멸'&&rightStatus(r)!=='말소기준');
+    rh += `<table style="width:100%;border-collapse:collapse;margin-top:10px;"><tr><td style="padding:11px 14px;font-size:14.5px;line-height:1.6;background:${bad?'#fff5f5':'#f0fdf4'};border-left:4px solid ${bad?'#dc2626':'#16a34a'};">
+      ${bad? `<b style="color:#b91c1c;">매각 후에도 남는 권리가 있습니다.</b> 인수 규모와 대응 방법은 컨설팅에서 함께 따져 드립니다.`
+           : String(D.assumed||'').startsWith('확인')? `<b style="color:#b45309;">인수 여부 확인이 필요한 물건입니다.</b>` : `<b style="color:#15803d;">서류상 매각으로 모든 권리가 소멸합니다.</b>`}
+      ${spm?`<br><span style="color:#6b7280;">특수조건: ${esc(spm[1].trim())}</span>`:''}</td></tr></table>`;
+    h += HD('권리 요약') + rh;
 
     // 시세
     if(market||n(D.jeonse)){
       const tr=TRADES.filter(t=>t.pick).slice(0,3);
-      h += `<p style="${H}">📈 시세</p><p style="${P}">매매 <b>${wonShort(market)}</b>${n(D.jeonse)?` · 전세 <b>${wonShort(D.jeonse)}</b>`:''}${D.monthly?` · 월세 ${esc(D.monthly)}`:''}${market&&min?` → 최저가는 시세의 <b style="color:#dc2626;">${Math.round(min/market*100)}%</b>`:''}</p>`
+      h += `${SPC}<p style="${H}">${STD?"":"📈 "}시세</p><p style="${P}">매매 <b>${wonShort(market)}</b>${n(D.jeonse)?` · 전세 <b>${wonShort(D.jeonse)}</b>`:''}${D.monthly?` · 월세 ${esc(D.monthly)}`:''}${market&&min?` → 최저가는 시세의 <b style="color:#dc2626;">${Math.round(min/market*100)}%</b>`:''}</p>`
          + (tr.length? `<p style="font-size:14px;color:#6b7280;margin:2px 0;">최근 실거래: ${tr.map(t=>`${t.ym.slice(2)} ${esc(t.floor)}층 ${wonShort(t.price)}`).join(' · ')}</p>` : (D.marketBasis?`<p style="font-size:14px;color:#6b7280;margin:2px 0;">${esc(D.marketBasis)}</p>`:''));
     }
   }
-  if(pts.length){ h += `<p style="${H}">💡 이 물건, 왜 볼 만할까?</p>` + pts.map(x=>`<p style="${P}">✔ ${esc(x)}</p>`).join(''); }
-  if(STD && D.locationText){ h += `<p style="${H}">📍 입지</p><p style="${P}">${esc(D.locationText).replace(/\n/g,'<br>')}</p>`; }
-  h += `<p style="${H}">🚦 난이도 한눈에</p>
+  if(pts.length){ h += `${SPC}<p style="${H}">${STD?"":"💡 "}이 물건, 왜 볼 만할까?</p>` + pts.map(x=>`<p style="${P}">✔ ${esc(x)}</p>`).join(''); }
+  if(STD && D.locationText){ h += `${SPC}<p style="${H}">${STD?"":"📍 "}입지</p><p style="${P}">${esc(D.locationText).replace(/\n/g,'<br>')}</p>`; }
+  h += `${SPC}<p style="${H}">${STD?"":"🚦 "}난이도 한눈에</p>
     <table style="width:100%;border-collapse:collapse;">
       <tr><td style="padding:8px 4px;font-size:15px;border:none;width:33%;text-align:center;">권리분석<br><b>${LV(L.right)}</b></td>
           <td style="padding:8px 4px;font-size:15px;border:none;width:33%;text-align:center;">명도<br><b>${LV(L.ev)}</b></td>
           <td style="padding:8px 4px;font-size:15px;border:none;width:34%;text-align:center;">예상 실투자금<br><b>${R.equity>0? '약 '+wonShort(Math.round(R.equity/1e6)*1e6):'-'}</b></td></tr>
     </table>`;
-  if(rks.length){ h += `<p style="${H}">⚠️ 입찰 전 꼭 확인할 것</p>` + rks.map(x=>`<p style="${P}">· ${esc(x)}</p>`).join(''); }
-  h += `<table style="width:100%;border-collapse:collapse;margin:28px 0 8px;"><tr><td style="background:#fff8eb;border:2px solid ${color};border-radius:10px;padding:16px 18px;">
+  if(rks.length){ h += `${SPC}<p style="${H}">${STD?"":"⚠️ "}입찰 전 꼭 확인할 것</p>` + rks.map(x=>`<p style="${P}">· ${esc(x)}</p>`).join(''); }
+  h += SPC + `<table style="width:100%;border-collapse:collapse;margin:28px 0 8px;"><tr><td style="background:#fff8eb;border:2px solid ${color};border-radius:10px;padding:16px 18px;">
       <p style="font-size:17px;font-weight:bold;margin:0 0 8px;color:#111827;">🔒 컨설팅에서 알려 드려요</p>
       ${tz.map(x=>`<p style="font-size:15px;line-height:1.7;margin:2px 0;color:#374151;">· ${esc(x)}</p>`).join('')}
       ${D.closing?`<p style="font-size:15px;margin:10px 0 0;color:#374151;">${esc(D.closing)}</p>`:''}
@@ -804,7 +885,8 @@ ${(D.rawText||'(없음)').slice(0,12000)}
    "usage":"아파트|오피스텔|다세대(빌라)|연립(빌라)|단독·다가구|상가|근린생활시설|토지|기타", "area":"전용㎡ 숫자", "landArea":"", "floor":"7 / 15 형식", "buildYear":"", "households":"",
    "baseRightType":"", "baseRightDate":"YYYY-MM-DD", "baseRightHolder":"", "assumed":"없음 (전부 소멸)|있음|확인 필요", "assumedText":"",
    "occupant":"소유자 점유|임차인 점유|공실(폐문)|미상", "unpaidFee":"원 단위 숫자",
-   "tenants":[{"name":"","moveIn":"YYYY-MM-DD","fixed":"YYYY-MM-DD","deposit":"원 단위 숫자","rent":"원 단위 숫자","demand":"Y|N"}]},
+   "tenants":[{"name":"","moveIn":"YYYY-MM-DD","fixed":"YYYY-MM-DD","deposit":"원 단위 숫자","rent":"원 단위 숫자","demand":"Y|N","demandDate":"YYYY-MM-DD","note":""}],
+   "creditor":"", "rights":[{"date":"YYYY-MM-DD","type":"근저당권설정","holder":"","amount":"원 단위 숫자","status":"말소기준|소멸|인수|잔액 인수"}]},
  "oneLine":"30자 안팎 한 줄 소개",
  "points":["볼 만한 이유 정확히 3개, 각 30자 안팎"],
  "risks":["꼭 확인할 것 정확히 2개, 각 30자 안팎"],
@@ -868,7 +950,9 @@ const RECO_TOOL={name:'fill_reco', description:'경매 물건 자료를 정리�
       baseRightType:STR, baseRightDate:{type:'string',description:'YYYY-MM-DD'}, baseRightHolder:STR,
       assumed:{type:'string',description:'없음 (전부 소멸)|있음|확인 필요'}, assumedText:STR,
       occupant:{type:'string',description:'소유자 점유|임차인 점유|공실(폐문)|미상'}, unpaidFee:STR,
-      tenants:{type:'array', items:{type:'object', properties:{name:STR, moveIn:STR, fixed:STR, deposit:{type:'string',description:'원 단위 숫자'}, rent:STR, demand:{type:'string',description:'Y|N'}}}}
+      tenants:{type:'array', items:{type:'object', properties:{name:STR, moveIn:STR, fixed:STR, deposit:{type:'string',description:'원 단위 숫자, 모르면 빈칸'}, rent:STR, demand:{type:'string',description:'Y|N'}, demandDate:{type:'string',description:'배당요구일 YYYY-MM-DD'}, note:{type:'string',description:'임차권등기자·소유자 친척 등 짧은 비고'}}}},
+      creditor:{type:'string',description:'경매 신청 채권자'},
+      rights:{type:'array', description:'등기 권리(갑구·을구) 접수일 순. 소유권이전은 빼도 됨', items:{type:'object', properties:{date:{type:'string',description:'YYYY-MM-DD'}, type:STR, holder:STR, amount:{type:'string',description:'원 단위 숫자'}, status:{type:'string',description:'말소기준|소멸|인수|잔액 인수'}}}}
     }},
     oneLine:{type:'string',description:'30자 안팎 한 줄 소개'},
     points:{type:'array',items:STR,description:'볼 만한 이유 정확히 3개, 각 30자 안팎'},
@@ -907,8 +991,12 @@ function applyAI(txt){
     if(D.address && !document.getElementById('lawdCd').value){ for(const g in BUSAN_GU){ if(D.address.includes('부산')&&D.address.includes(' '+g+' ')){ document.getElementById('lawdCd').value=BUSAN_GU[g]; break; } }
       const dm=D.address.match(/([가-힣0-9]+[동읍면리가])\s/); if(dm && !document.getElementById('tDong').value) document.getElementById('tDong').value=dm[1]; }
     if(Array.isArray(f.tenants)&&f.tenants.length&&(OVERWRITE||!ROWS.tenants.length)){
-      ROWS.tenants=f.tenants.map(t=>({name:t.name||'',moveIn:t.moveIn||'',fixed:t.fixed||'',deposit:n(t.deposit)?comma(n(t.deposit)):'',rent:n(t.rent)?comma(n(t.rent)):'',demand:t.demand==='N'?'N':'Y'})); filled.push('임차인');
+      ROWS.tenants=f.tenants.map(t=>({name:t.name||'',moveIn:t.moveIn||'',fixed:t.fixed||'',deposit:n(t.deposit)?comma(n(t.deposit)):'',rent:n(t.rent)?comma(n(t.rent)):'',demand:t.demand==='N'?'N':'Y',demandDate:t.demandDate||'',note:t.note||''})); filled.push('임차인');
     }
+    if(Array.isArray(f.rights)&&f.rights.length&&(OVERWRITE||!(ROWS.rights||[]).length)){
+      ROWS.rights=f.rights.filter(r=>!/소유권이전/.test(r.type||'')).map(r=>({date:r.date||'',type:r.type||'',holder:r.holder||'',amount:n(r.amount)?comma(n(r.amount)):'',status:['말소기준','소멸','인수','잔액 인수'].includes(r.status)?r.status:''})); filled.push('등기');
+    }
+    if(f.creditor && (OVERWRITE||!D.creditor)) { setD('creditor', f.creditor); filled.push('creditor'); }
     if(o.oneLine) setD('oneLine',o.oneLine);
     if(o.points) setD('points',[].concat(o.points).join('\n'));
     if(o.risks) setD('risks',[].concat(o.risks).join('\n'));
@@ -1037,7 +1125,7 @@ function saveDraft(){
 function loadDraft(){ const k=document.getElementById('draftSel').value; const d=drafts()[k]; if(!d) return; if(!guardAI()) return; D=d.D; ROWS=d.ROWS; TRADES=d.TRADES||[]; fillForm(); renderTrades(); }
 function deleteDraft(){ const k=document.getElementById('draftSel').value; if(!k||!confirm(`「${k}」을 삭제할까요?`)) return; const ds=drafts(); delete ds[k]; LS.set('bl_reco_drafts',JSON.stringify(ds)); refreshDrafts(); }
 function newDraft(){ if(!guardAI()) return false; resetDraft(); return true; }
-function resetDraft(){ PENDING_AI=null; D={...DEFAULTS}; ROWS={schedule:[],tenants:[]}; TRADES=[]; CASE=null; document.getElementById('itemSel').style.display='none'; fillForm(); renderTrades(); }
+function resetDraft(){ PENDING_AI=null; D={...DEFAULTS}; ROWS={schedule:[],tenants:[],rights:[]}; TRADES=[]; CASE=null; document.getElementById('itemSel').style.display='none'; fillForm(); renderTrades(); }
 
 /* ════════════════ 설정 ════════════════ */
 function openSettings(){ document.getElementById('setDataKey').value=LS.get('re_api_key'); document.getElementById('setAiKey').value=LS.get('bl_ai_key');
