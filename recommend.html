@@ -283,7 +283,7 @@
     <label>공공데이터포털 인증키 (실거래가) — 부랜드 실거래가 탭과 같은 키를 씁니다</label>
     <input id="setDataKey" style="margin-bottom:10px">
     <label>Claude 인증키 (AI 초안 작성용, console.anthropic.com에서 발급)</label>
-    <input id="setAiKey" type="password" style="margin-bottom:10px" placeholder="sk-ant-...">
+    <input id="setAiKey" type="text" autocomplete="off" spellcheck="false" style="margin-bottom:10px;-webkit-text-security:disc" placeholder="sk-ant-...">
     <label>AI 모델</label>
     <input id="setAiModel" style="margin-bottom:10px" placeholder="claude-sonnet-5-5">
     <label>PC 수집기 주소</label>
@@ -677,7 +677,7 @@ ${JSON.stringify(data,null,1)}
 [붙여넣은 원문 (매각물건명세서·현황조사서 등)]
 ${(D.rawText||'(없음)').slice(0,12000)}
 
-[출력] 아래 형식의 JSON만 출력한다. 원문·캡처에서 확인되지 않는 칸은 빈 문자열("")로 둔다. 금액은 모두 원 단위 숫자로 쓴다 (예: 3억2천만원 → "320000000").
+[출력] fill_reco 도구로 결과를 낸다 (도구가 없으면 아래 형식의 JSON만 출력한다). 원문·캡처에서 확인되지 않는 칸은 빈 문자열("")로 둔다. 금액은 모두 원 단위 숫자로 쓴다 (예: 3억2천만원 → "320000000").
 {
  "fields": {"caseNo":"2025타경12345", "courtName":"", "caseName":"", "dept":"", "address":"", "buildingName":"",
    "appraisal":"", "minPrice":"", "failCount":"", "saleDate":"YYYY-MM-DD", "salePlace":"", "claimAmount":"", "claimDeadline":"YYYY-MM-DD", "note":"",
@@ -707,17 +707,51 @@ async function aiDraft(withImages){
                                                    : {type:'image',source:{type:'base64',media_type:'image/jpeg',data:im.data}}) : []), {type:'text',text:buildPrompt()}];
   try{
     const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-      body:JSON.stringify({model:LS.get('bl_ai_model','claude-sonnet-5-5')||'claude-sonnet-5-5',max_tokens:4000,messages:[{role:'user',content}]})});
+      body:JSON.stringify({model:LS.get('bl_ai_model','claude-sonnet-5-5')||'claude-sonnet-5-5',max_tokens:16000,
+        tools:[RECO_TOOL], tool_choice:{type:'tool',name:'fill_reco'}, messages:[{role:'user',content}]})});
     const j=await r.json(); if(!r.ok) throw new Error(j?.error?.message||('HTTP '+r.status));
+    const tu=(j.content||[]).find(c=>c.type==='tool_use');
     const txt=(j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('');
-    applyAI(txt);
-  }catch(e){ msg(mid,'err','✖ AI 정리 실패: '+esc(e.message)); }
+    LAST_AI = {stop:j.stop_reason, text: tu? JSON.stringify(tu.input,null,1) : txt};
+    if(j.stop_reason==='max_tokens') throw new Error('AI 답변이 너무 길어 중간에 끊겼습니다. 자료 수를 줄이거나(특히 큰 PDF) 다시 시도해 주세요.');
+    if(tu && tu.input && typeof tu.input==='object') applyAI(tu.input);
+    else applyAI(txt);
+  }catch(e){ msg(mid,'err','✖ AI 정리 실패: '+esc(e.message)+(LAST_AI?' <a href="#" onclick="showLastAI();return false">AI 답변 원문 보기</a>':'')); }
   finally{ btn.disabled=false; }
 }
+let LAST_AI=null;
+function showLastAI(){ const w=window.open('','_blank'); if(!w) return alert(LAST_AI.text.slice(0,3000)); w.document.write('<pre style="white-space:pre-wrap;font:13px Malgun Gothic">'+esc('종료 사유: '+LAST_AI.stop+'\n\n'+LAST_AI.text)+'</pre>'); }
+const STR={type:'string'};
+const RECO_TOOL={name:'fill_reco', description:'경매 물건 자료를 정리해 추천물건 글 칸을 채운다. 확인되지 않는 칸은 빈 문자열.',
+  input_schema:{type:'object', properties:{
+    fields:{type:'object', properties:{
+      caseNo:STR, courtName:STR, caseName:STR, dept:STR, address:STR, buildingName:STR,
+      appraisal:{type:'string',description:'원 단위 숫자'}, minPrice:{type:'string',description:'원 단위 숫자'}, failCount:STR,
+      saleDate:{type:'string',description:'YYYY-MM-DD'}, salePlace:STR, claimAmount:STR, claimDeadline:STR, note:STR,
+      schedule:{type:'array', items:{type:'object', properties:{date:STR, minPrice:STR, result:STR}}},
+      marketPrice:STR, jeonse:STR, locationMemo:STR,
+      usage:{type:'string',description:'아파트|오피스텔|다세대(빌라)|연립(빌라)|단독·다가구|상가|근린생활시설|토지|기타'},
+      area:{type:'string',description:'전용면적 ㎡ 숫자'}, landArea:STR, floor:{type:'string',description:'7 / 15 형식'}, buildYear:STR, households:STR,
+      baseRightType:STR, baseRightDate:{type:'string',description:'YYYY-MM-DD'}, baseRightHolder:STR,
+      assumed:{type:'string',description:'없음 (전부 소멸)|있음|확인 필요'}, assumedText:STR,
+      occupant:{type:'string',description:'소유자 점유|임차인 점유|공실(폐문)|미상'}, unpaidFee:STR,
+      tenants:{type:'array', items:{type:'object', properties:{name:STR, moveIn:STR, fixed:STR, deposit:{type:'string',description:'원 단위 숫자'}, rent:STR, demand:{type:'string',description:'Y|N'}}}}
+    }},
+    oneLine:{type:'string',description:'40자 이내 한 줄 요약'},
+    points:{type:'array',items:STR,description:'추천 포인트 3~5개'},
+    risks:{type:'array',items:STR,description:'주의할 점 2~4개'},
+    strategy:{type:'string',description:'예상 낙찰가 범위와 입찰 전략 3~5문장'},
+    locationText:{type:'string',description:'입지 분석 2~4문장'}
+  }, required:['fields','oneLine','points','risks','strategy','locationText']}};
 function applyAI(txt){
   try{
-    const m=String(txt).match(/\{[\s\S]*\}/); if(!m) throw new Error('JSON을 찾지 못했습니다');
-    const o=JSON.parse(m[0]); const f=o.fields||{}; const filled=[];
+    let o;
+    if(txt && typeof txt==='object') o=txt;
+    else {
+      const t=String(txt).replace(/```(?:json)?/g,''); const a=t.indexOf('{'), b=t.lastIndexOf('}');
+      if(a<0||b<=a) throw new Error('AI 답변에서 정리 결과를 찾지 못했습니다');
+      o=JSON.parse(t.slice(a,b+1));
+    } const f=o.fields||{}; const filled=[];
     const MONEY=['unpaidFee','appraisal','minPrice','claimAmount','marketPrice','jeonse'];
     const empty=k=> OVERWRITE || !String(D[k]||'').trim() || D[k]===DEFAULTS[k] || (MONEY.includes(k)&&!n(D[k])) || (k==='failCount'&&!n(D[k]));
     for(const k of ['caseNo','courtName','caseName','dept','address','buildingName','appraisal','minPrice','failCount','saleDate','salePlace','claimAmount','claimDeadline','note',
@@ -891,6 +925,7 @@ function loadSample(){
 /* 시작 */
 document.querySelectorAll('input,textarea').forEach(e=>e.setAttribute('autocomplete','off'));
 D={...DEFAULTS}; bindForm(); fillForm(); refreshDrafts();
+setTimeout(()=>document.querySelectorAll('[data-k]').forEach(el=>{ if(el.type!=='checkbox' && /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(el.value) && el.dataset.k!=='dept'){ el.value=''; D[el.dataset.k]=''; } render(); }),1500);
 if(EMBED){ document.getElementById('collectorCard').style.display='none'; const b=document.getElementById('srvBadge'); b.textContent='⚖ 경매 물건 탭에서 「📝 추천글」로 불러오기'; b.className='badge on'; }
 else checkServer();
 try{ if(window.parent && window.parent.__recoPending){ const p=window.parent.__recoPending; window.parent.__recoPending=null; receiveListing(p.r,p.photo); } }catch(e){}
