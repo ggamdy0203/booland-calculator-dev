@@ -211,8 +211,9 @@
       <div style="overflow-x:auto"><table class="edit" style="margin-top:6px;min-width:640px"><thead><tr><th>접수일</th><th>권리종류</th><th>권리자</th><th>금액(원)</th><th>매각 후</th><th></th></tr></thead><tbody id="tb-rights"></tbody></table></div>
       <div class="grid" style="margin-top:10px">
         <div><label>점유 형태</label><select data-k="occupant"><option></option><option>소유자 점유</option><option>임차인 점유</option><option>공실(폐문)</option><option>미상</option></select></div>
-        <div><label>인수 예상 보증금 (원)</label><input data-k="assumedDeposit" data-money></div>
+        <div><label>인수 예상 보증금 (원) <span style="color:var(--muted)">비우면 배당 계산</span></label><input data-k="assumedDeposit" data-money></div>
         <div><label>미납 관리비 (원)</label><input data-k="unpaidFee" data-money></div>
+        <div><label>배당에서 먼저 빠지는 돈 (원)</label><input data-k="seniorCost" data-money placeholder="3,000,000 (집행비용·당해세 추정)"></div>
         <div class="span-all"><label>매각물건명세서 · 현황조사서 · 탱크옥션 화면 내용 붙여넣기 <span style="color:var(--blue)">(AI가 읽고 위 칸을 채워 줍니다)</span></label>
           <textarea data-k="rawText" style="min-height:90px" placeholder="화면 내용을 통째로 복사해서 붙여넣으세요"></textarea></div>
       </div>
@@ -454,6 +455,25 @@ function getAcqTaxBreakdown(price, houseCount, propType, smallArea){
     ruralRate=smallArea?0:0.002; eduRate=acqRate*0.1; }
   return {acqRate,ruralRate,eduRate};
 }
+/* 간이 배당: 낙찰대금에서 집행비용·당해세(추정)를 먼저 빼고, 남은 돈을 날짜 순으로 나눔
+   - 임차인: 배당요구(또는 임차권등기)를 했고 확정일자가 있으면 확정일자 날짜로 참여
+   - 등기 권리: 근저당·저당·담보가등기·가압류 중 금액이 있는 것 (압류 세금은 금액을 몰라 빼고 「변수」로 안내)
+   - 대항력 있는 임차인이 못 받은 보증금 = 낙찰자 인수 */
+function seniorCost(){ return n(D.seniorCost) || 3000000; }
+function claimsTenant(t){ return t.demand==='Y' || /임차권/.test(t.note||'') ; }
+function distribute(price){
+  const list=[];
+  ROWS.tenants.forEach((t,i)=>{ if(n(t.deposit) && claimsTenant(t) && t.fixed) list.push({k:'t',i,date:t.fixed,amt:n(t.deposit)}); });
+  (ROWS.rights||[]).forEach(r=>{ if(n(r.amount) && r.date && /근저당|저당|담보가등기|가압류/.test(r.type||'')) list.push({k:'r',date:r.date,amt:n(r.amount)}); });
+  list.sort((a,b)=> a.date<b.date?-1: a.date>b.date?1: (a.k==='t'?-1:1));   // 같은 날이면 임차인 먼저(보수적으로 근저당과 동순위 대신)
+  let left=Math.max(0, price-seniorCost()); const got={};
+  for(const c of list){ const p=Math.min(left,c.amt); left-=p; if(c.k==='t') got[c.i]=p; }
+  let inherit=0; const detail=[];
+  ROWS.tenants.forEach((t,i)=>{ if(opposable(t)!=='있음') return; const dep=n(t.deposit); if(!dep) return;
+    const recv = got[i]||0; const inh = dep-recv; inherit+=inh; detail.push({i,dep,recv,inh,claims:claimsTenant(t)&&!!t.fixed}); });
+  return {inherit, detail};
+}
+function taxRisk(){ return (ROWS.rights||[]).some(r=>/압류/.test(r.type||'') && !/가압류/.test(r.type||'')); }
 function propTypeOf(u){ u=u||''; if(u.includes('오피스텔'))return'오피스텔'; if(/상가|근린/.test(u))return'상가'; if(u.includes('토지'))return'토지'; return'주택'; }
 let R = {};
 function calc(){
@@ -467,8 +487,9 @@ function calc(){
   const acqTax = bid*(t.acqRate+t.ruralRate+t.eduRate);
   const loan = Math.max(0, Math.min(bid*n(D.loanBidPct)/100, apr*n(D.loanAprPct)/100));
   const risky = ROWS.tenants.filter(t=>opposable(t)==='있음');
-  // 대항력 있고 배당요구 안 한 임차인 보증금은 전액 인수로 간주 (직접 입력값이 있으면 그 값 사용)
-  const autoAssume = risky.filter(t=>t.demand!=='Y').reduce((a,t)=>a+n(t.deposit),0);
+  // 인수 보증금: 직접 입력값 > 간이 배당 계산(낙찰가 기준)
+  const distBid = distribute(bid);
+  const autoAssume = distBid.inherit;
   const assumeAmt = n(D.assumedDeposit) || autoAssume;
   const costs = n(D.repair)+n(D.evict)+n(D.legal)+n(D.unpaidFee)+assumeAmt;
   const equity = bid - loan + acqTax + costs;
@@ -479,13 +500,16 @@ function calc(){
   const jeonseInvest = jeonse? bid + acqTax + costs - jeonse : 0;
   // 최저가 기준 시세차익: 인수 보증금이 「직접 입력」이면 그 값, 아니면 대항력 임차인 보증금을 최선(배당 다 받음)·최악(전액 인수)으로
   const minP=n(D.minPrice);
-  const worstAssume = n(D.assumedDeposit) || Math.max(risky.reduce((a,t)=>a+n(t.deposit),0), n(D.assumeMax));
-  const bestAssume  = n(D.assumedDeposit) || autoAssume;
+  const distMin = distribute(minP);
+  // 임차인 자료가 있으면 배당 계산 한 값, 경매 물건 탭 요약(최대 인수액)만 있으면 0 ~ 최대 범위
+  const known = risky.length>0;
+  const bestAssume  = n(D.assumedDeposit) || (known? distMin.inherit : 0);
+  const worstAssume = n(D.assumedDeposit) || (known? distMin.inherit : n(D.assumeMax));
   const tMin = getAcqTaxBreakdown(minP, D.houseCount||1, pt==='주택'?'아파트':pt, area>0&&area<=85);
   const extraMin = minP*(tMin.acqRate+tMin.ruralRate+tMin.eduRate) + n(D.repair)+n(D.evict)+n(D.legal)+n(D.unpaidFee);
   const gapBest  = market&&minP? market-minP-bestAssume : null;
   const gapWorst = market&&minP? market-minP-worstAssume : null;
-  R = {gapBest, gapWorst, bestAssume, worstAssume, extraMin, risky, autoAssume, assumeAmt, bid, acqTax, acqRate:t.acqRate, loan, costs, equity, monthlyInt, gain, jeonseInvest, roe: equity>0&&market? gain/equity:0,
+  R = {distMin, gapBest, gapWorst, bestAssume, worstAssume, extraMin, risky, autoAssume, assumeAmt, bid, acqTax, acqRate:t.acqRate, loan, costs, equity, monthlyInt, gain, jeonseInvest, roe: equity>0&&market? gain/equity:0,
        bidRateApr: apr? bid/apr:0, bidRateMkt: market? bid/market:0, minRateMkt: market&&min? min/market:0};
   document.getElementById('kpi').innerHTML = [
     ['예상 낙찰가', eok(bid)+(apr?` (감정가 ${pct(bid,apr)})`:'')],
@@ -534,17 +558,31 @@ function placesBlock(){
 function gainBox(){
   if(R.gapBest==null) return '';
   const red='#dc2626', mk=n(D.marketPrice), mn=n(D.minPrice);
-  const range = R.gapWorst!==R.gapBest;
   const big = v => `<span style="font-size:26px;font-weight:bold;color:${v>=0?red:'#6b7280'};">${v<0?'−':''}${eok(Math.abs(v))}</span>`;
-  const formula = `실거래 시세 ${wonShort(mk)} − 최저가 ${wonShort(mn)}${R.bestAssume&&!range?` − 인수 ${wonShort(R.bestAssume)}`:''}`;
+  const range = R.gapWorst!==R.gapBest;
+  const dm = R.distMin || {detail:[]};
+  const tenantCase = !n(D.assumedDeposit) && dm.detail.length>0;
   let inner = `<p style="font-size:14px;font-weight:bold;color:#991b1b;margin:0 0 4px;">💰 실거래가 기준, 최저가에 낙찰받으면</p>`;
   if(!range){
-    inner += `<p style="margin:2px 0;">${R.gapBest>=0?'예상 시세차익 ':'시세보다 '}${big(R.gapBest)}${R.gapBest<0?' <span style="font-size:15px;color:#6b7280;">비쌈</span>':''}</p>`;
+    inner += `<p style="margin:2px 0;">${R.gapBest>=0?'예상 시세차익 약 ':'시세보다 '}${big(R.gapBest)}${R.gapBest<0?' <span style="font-size:15px;color:#6b7280;">비쌈</span>':''}</p>`;
+    if(tenantCase && R.bestAssume>0){
+      const first = dm.detail.every(d=>d.claims && d.recv>0);
+      const dep = dm.detail.reduce((a,d)=>a+d.dep,0);
+      inner += `<p style="font-size:14.5px;color:#374151;margin:4px 0 0;line-height:1.6;word-break:keep-all;">${first
+          ? `대항력 있는 임차인(보증금 ${wonShort(dep)})이 낙찰대금에서 <b>먼저 배당</b>받고, 모자란 <b style="color:${red};">약 ${wonShort(R.bestAssume)}</b>을 낙찰자가 인수 → 실제 들어가는 돈 <b>약 ${wonShort(mn+R.bestAssume)}</b>`
+          : `대항력 있는 임차인 보증금 중 <b style="color:${red};">약 ${wonShort(R.bestAssume)}</b>을 낙찰자가 인수 → 실제 들어가는 돈 <b>약 ${wonShort(mn+R.bestAssume)}</b>`}</p>`;
+    }
   } else {
     inner += `<p style="margin:2px 0;">예상 시세차익 <span style="font-size:15px;color:#374151;">최대</span> ${big(R.gapBest)}</p>
-      <p style="font-size:14.5px;color:#374151;margin:4px 0 0;">단, 대항력 있는 임차인 보증금 <b>${wonShort(R.worstAssume)}</b>을 다 떠안으면 <b style="color:${R.gapWorst>=0?red:'#374151'};">${R.gapWorst<0?'−':''}${eok(Math.abs(R.gapWorst))}</b> — <b>배당 결과에 따라 갈립니다.</b></p>`;
+      <p style="font-size:14.5px;color:#374151;margin:4px 0 0;word-break:keep-all;">단, 인수할 수 있는 보증금이 최대 <b>${wonShort(R.worstAssume)}</b> — 다 떠안으면 <b>${R.gapWorst<0?'−':''}${eok(Math.abs(R.gapWorst))}</b>. 배당 결과에 따라 갈립니다.</p>`;
   }
-  inner += `<p style="font-size:12.5px;color:#6b7280;margin:6px 0 0;">${esc(formula)}${R.extraMin?` · 취득세·수리·명도비 약 ${wonShort(R.extraMin)} 별도`:''}${range?' · 정확한 인수 금액은 컨설팅에서':''}</p>`;
+  const formula = `실거래 시세 ${wonShort(mk)} − (최저가 ${wonShort(mn)}${R.bestAssume&&!range?` + 인수 ${wonShort(R.bestAssume)}`:''})`;
+  const notes = [formula];
+  if(tenantCase) notes.push(`집행비용 등 약 ${wonShort(seniorCost())} 먼저 공제 가정`);
+  if(R.extraMin) notes.push(`취득세·수리·명도비 약 ${wonShort(R.extraMin)} 별도`);
+  if(tenantCase && taxRisk()) notes.push('세금 압류의 법정기일이 임차인 확정일자보다 빠르면 인수액이 늘어납니다');
+  if(tenantCase || range) notes.push('정확한 배당·인수 계산은 컨설팅에서');
+  inner += `<p style="font-size:12.5px;color:#6b7280;margin:6px 0 0;line-height:1.6;word-break:keep-all;">${notes.map(esc).join(' · ')}</p>`;
   return `<table style="width:100%;border-collapse:collapse;margin:6px 0 10px;"><tr><td style="background:#fff1f2;border:2px solid #fecaca;padding:12px 16px;">${inner}</td></tr></table>`;
 }
 function levels(){
@@ -655,7 +693,8 @@ function renderShort(mode){
     if(ROWS.tenants.length){
       rh += `<table style="${TB}"><tr><td style="${TH}">임차인</td><td style="${TH}">전입 · 확정 · 배당</td><td style="${TH}">보증금</td><td style="${TH}">대항력</td><td style="${TH}">판단</td></tr>`;
       ROWS.tenants.forEach((t,i)=>{ const o=opposable(t);
-        const risk = o==='있음' ? (t.demand==='Y'? pill('⚠ 미배당분 인수','#fee2e2','#b91c1c') : pill('⚠ 전액 인수 위험','#fee2e2','#b91c1c'))
+        const dd=(R.distMin&&R.distMin.detail||[]).find(x=>x.i===i);
+        const risk = o==='있음' ? (dd&&dd.inh<=0? pill('✓ 전액 배당 예상','#dcfce7','#15803d') : claimsTenant(t)&&t.fixed? pill('⚠ 미배당분 인수','#fee2e2','#b91c1c') : pill('⚠ 전액 인수 위험','#fee2e2','#b91c1c'))
                    : o==='없음' ? pill('✓ 인수 없음','#dcfce7','#15803d') : pill('확인 필요','#fef3c7','#b45309');
         const dates = [`전입 ${t.moveIn?t.moveIn.replace(/-/g,'.'):'미상'}`, `확정 ${t.fixed?t.fixed.replace(/-/g,'.'):'미상'}`, `배당 ${t.demand==='Y'?(t.demandDate?t.demandDate.replace(/-/g,'.'):'요구함'):'없음'}`];
         const nt=cleanNote(t.note);
