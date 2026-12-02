@@ -233,6 +233,8 @@
       </div>
       <div class="msg" id="tradeMsg"></div>
       <div id="tradeBox" style="max-height:240px;overflow:auto;margin-top:8px"></div>
+      <div class="hint" id="tradeHint">회색 줄 = 전용면적이 3㎡ 넘게 다른 거래 (시세 계산에서 뺌) · 취소(해제)된 거래는 목록에 나오지 않음 · 체크한 매매가 글의 「최근 실거래」에 들어감</div>
+      <div id="tradeSum" style="font-size:12.5px;margin-top:6px"></div>
       <div class="grid" style="margin-top:10px">
         <div><label>매매 시세 (원)</label><input data-k="marketPrice" data-money></div>
         <div><label>시세 근거</label><input data-k="marketBasis" placeholder="최근 6개월 동일평형 실거래 평균"></div>
@@ -921,10 +923,27 @@ async function fetchTrades(){
     msg('tradeMsg','ok',`✔ 매매 ${TRADES.filter(t=>t.type==='매매').length}건 · 전월세 ${TRADES.filter(t=>t.type!=='매매').length}건 (면적 비슷한 매매 ${sales.length}건). 체크한 거래가 글에 들어갑니다.`);
   }catch(e){ msg('tradeMsg','err','✖ 실거래가 조회 실패: '+esc(e.message)+' — 인증키(Encoding 키)와 활용신청 여부를 확인해 주세요.'); }
 }
+function pickedSummary(){
+  const ps=TRADES.filter(t=>t.pick&&t.type==='매매'), js=TRADES.filter(t=>t.type==='전세'&&t.near).slice(0,6);
+  const avg=a=>a.length? Math.round(a.reduce((x,t)=>x+t.price,0)/a.length/1e6)*1e6 : 0;
+  return {ps, js, sale:avg(ps), jeon:avg(js)};
+}
+function renderTradeSum(){
+  const el=document.getElementById('tradeSum'); if(!el) return; const S2=pickedSummary();
+  el.innerHTML = S2.ps.length
+    ? `체크한 매매 <b>${S2.ps.length}건</b> 평균 <b style="color:#1a56db">${eok(S2.sale)}</b>${S2.jeon?` · 면적 비슷한 전세 ${S2.js.length}건 평균 <b>${eok(S2.jeon)}</b>`:''}
+       <button style="margin-left:6px;padding:4px 10px" onclick="useTradeAvg()">시세 칸에 넣기</button>`
+    : '체크한 매매 거래가 없습니다.';
+}
+function useTradeAvg(){ const S2=pickedSummary(); if(!S2.ps.length) return;
+  setD('marketPrice',comma(S2.sale)); const ym=S2.ps.map(t=>t.ym).sort();
+  setD('marketBasis',`국토부 실거래 ${n(D.area)?'비슷한 면적(±3㎡) ':''}매매 ${S2.ps.length}건 평균 (${ym[0]}~${ym[ym.length-1]})`);
+  if(S2.jeon) setD('jeonse',comma(S2.jeon)); calc(); msg('tradeMsg','ok','✔ 체크한 거래 평균을 매매 시세'+(S2.jeon?'·전세 시세':'')+' 칸에 넣었습니다.'); }
 function renderTrades(){
   const box=document.getElementById('tradeBox'); if(!TRADES.length){ box.innerHTML=''; return; }
   box.innerHTML=`<table class="edit"><tr><th>글에</th><th>구분</th><th>계약</th><th>단지</th><th>전용㎡</th><th>층</th><th>가격</th></tr>${
-    TRADES.slice(0,80).map((t,i)=>`<tr style="${t.near?'':'color:#9ca3af'}"><td style="text-align:center">${t.type==='매매'?`<input type="checkbox" style="width:auto" ${t.pick?'checked':''} onchange="TRADES[${i}].pick=this.checked;render()">`:''}</td><td>${t.type}</td><td>${t.ym}</td><td>${esc(t.name)}</td><td>${t.area}</td><td>${esc(t.floor)}</td><td style="text-align:right">${eok(t.price)}${t.rent?' / '+eok(t.rent):''}</td></tr>`).join('')}</table>`;
+    TRADES.slice(0,80).map((t,i)=>`<tr style="${t.near?'':'color:#9ca3af'}"><td style="text-align:center">${t.type==='매매'?`<input type="checkbox" style="width:auto" ${t.pick?'checked':''} onchange="TRADES[${i}].pick=this.checked;renderTradeSum();render()">`:''}</td><td>${t.type}</td><td>${t.ym}</td><td>${esc(t.name)}</td><td>${t.area}</td><td>${esc(t.floor)}</td><td style="text-align:right">${eok(t.price)}${t.rent?' / '+eok(t.rent):''}</td></tr>`).join('')}</table>`;
+  renderTradeSum();
 }
 
 /* ════════════════ AI 초안 ════════════════ */
