@@ -8,7 +8,9 @@
 - 실행:  python collect_gyeongmae.py            → 목록 수집 + 대표사진 + GitHub 올리기
          python collect_gyeongmae.py --photos   → 목록은 그대로 두고 대표사진만 더 받기
          python collect_gyeongmae.py --local    → 수집만 (이 폴더의 결과 폴더에 저장)
-- 대표사진: 사건마다 법원 사진 중 「전경도」 1장(없으면 관련사진 첫 장)을 작게 줄여 data/gyeongmae/photos/ 에 올림.
+- 대표사진: 사건마다 법원 사진(전경도·관련사진) 중 「건물 전체가 보이는 사진」 1장을 골라 작게 줄여 data/gyeongmae/photos/ 에 올림.
+  고르는 법: 사진 설명(본건 전경·현관·내부 등) + 사진 생김새(위쪽 하늘, 가운데 창문 무늬)로 점수를 매겨 가장 높은 것.
+         python collect_gyeongmae.py --repick   → 이미 받은 부산 사진을 위 방법으로 다시 골라 바꾸기 (사진다시고르기.bat)
   법원 서버는 사진을 따로 주지 않고 상세정보(사진 전부 포함, 수 MB)로만 주므로, 한 번 받은 사건은 다시 받지 않고
   한 번 실행에 최대 PHOTO_BUDGET 분까지만 받습니다 (나머지는 다음 실행 때 이어서).
 - 설정: 같은 폴더의 설정.json  { "github_token": "...", "repo": "ggamdy0203/booland-calculator-dev" }
@@ -31,6 +33,7 @@ KEEP_FILES = 8            # 저장소에 최근 8주치만 보관
 KAKAO_KEY = '665c3a3b10292afb05411a6cd25599da'
 PHOTO_DIR = os.path.join(HERE, 'photos')          # 받은 대표사진 (작게 줄인 것)
 NOPHOTO_PATH = os.path.join(HERE, 'nophoto.json')  # 사진이 없던 사건 (2주 뒤 다시 확인)
+REPICK_PATH = os.path.join(HERE, 'repick.json')    # 「전체 전경」 방식으로 다시 고른 사건
 PHOTO_BUDGET = int(os.environ.get('PHOTO_BUDGET_MIN', '150'))   # 한 번 실행에 사진 받는 최대 시간(분)
 PHOTO_DELAY = 2.5               # 상세정보 요청 사이 쉬는 시간 — 너무 빠르면 법원이 IP를 잠시 막음
 PHOTO_W = 240                                      # 저장할 사진 가로 크기(px)
@@ -244,12 +247,87 @@ def shrink(b64):
     return out.getvalue()
 
 
+PIC_OK_CODES = ('000241', '000245')               # 전경도, 관련사진 (위치도·개황도는 제외)
+_pic_keys_logged = False
+
+
+def _pic_text(p):
+    """사진 항목의 설명 글 (사진 데이터 자체는 빼고 글자로 된 값만)"""
+    return ' '.join(str(v) for k, v in p.items() if k != 'picFile' and isinstance(v, str) and len(v) < 200)
+
+
+def _pic_bands(im):
+    """(위쪽 하늘 비율, 가운데 무늬 비율, 가운데 밋밋함 비율) — 건물 전체 사진은 위에 하늘, 가운데 창문 무늬가 많음"""
+    from PIL import ImageFilter
+    g = im.convert('L')
+    w = 96
+    h = max(8, round(g.height * w / g.width))
+    g = g.resize((w, h))
+    e = g.filter(ImageFilter.FIND_EDGES)
+    gp, ep = list(g.getdata()), list(e.getdata())
+
+    def frac(y0, y1, cond):
+        tot = hit = 0
+        for y in range(int(h * y0), max(int(h * y0) + 1, int(h * y1))):
+            for x in range(w):
+                i = y * w + x
+                tot += 1
+                hit += cond(gp[i], ep[i])
+        return hit / tot if tot else 0
+    return (frac(0, .22, lambda v, ed: v > 105 and ed < 18),
+            frac(.35, .8, lambda v, ed: ed >= 30),
+            frac(.35, .8, lambda v, ed: v > 105 and ed < 18))
+
+
+def photo_score(text, im):
+    """건물 전체가 보이는 사진일수록 높은 점수"""
+    s = 0.0
+    if re.search(r'전경|원경|외관|전체', text):
+        s += 3
+    if re.search(r'본건|건물|단지|아파트|동\s*전경', text):
+        s += 1.5
+    if re.search(r'현관|출입|내부|실내|복도|계단|승강기|엘리베이터|호실|우편|계량|간판|위치|지도|개황|도면|평면|입구|대문|주차|도로|공용', text):
+        s -= 4
+    if im is not None:
+        sky, busy, flat = _pic_bands(im)
+        s += min(3, sky * 5) + min(2, busy * 4) - max(0, flat - .45) * 4
+        if im.width >= im.height:
+            s += .3
+    return s
+
+
+def pick_photo(pics):
+    """법원 사진 목록에서 대표사진 1장 고르기 → (사진 항목, 점수) / 없으면 (None, None)"""
+    global _pic_keys_logged
+    from io import BytesIO
+    from PIL import Image
+    if pics and not _pic_keys_logged:
+        _pic_keys_logged = True
+        p0 = pics[0]
+        log('  (참고) 법원 사진 항목: ' + ', '.join(f'{k}={str(v)[:20]}' for k, v in p0.items() if k != 'picFile'))
+    cands = [p for p in pics if p.get('picFile') and p.get('cortAuctnPicDvsCd') in PIC_OK_CODES]
+    if not cands:
+        cands = [p for p in pics if p.get('picFile') and not re.search(r'위치|지도|개황|도면', _pic_text(p))]
+    best, best_s = None, None
+    for p in cands:
+        try:
+            im = Image.open(BytesIO(base64.b64decode(p['picFile'])))
+            im.load()
+        except Exception:  # noqa: BLE001
+            im = None
+        sc = photo_score(_pic_text(p), im) - (num(p.get('cortAuctnPicSeq')) or 0) * 0.01   # 같은 점수면 앞 번호
+        if best_s is None or sc > best_s:
+            best, best_s = p, sc
+    return best, best_s
+
+
 def case_key(it):
     return '-'.join(it['id'].split('-')[:2])          # 법원코드-사건번호 (사진은 사건 단위)
 
 
-def collect_photos(items):
-    """상세정보 받기: 대표사진이 없는 사건 + 명세서 요약이 없거나 오래된 사건 (부산 → 매각기일 빠른 순)"""
+def collect_photos(items, repick=False):
+    """상세정보 받기: 대표사진이 없는 사건 + 명세서 요약이 없거나 오래된 사건 (부산 → 매각기일 빠른 순)
+    repick=True 면 이미 받은 부산 사진도 「건물 전체가 보이는 사진」으로 다시 고름 (한 번 고른 사건은 repick.json 에 기록)"""
     pil = ensure_pillow()
     os.makedirs(PHOTO_DIR, exist_ok=True)
     have = {f[:-4] for f in os.listdir(PHOTO_DIR) if f.endswith('.jpg')}
@@ -261,6 +339,10 @@ def collect_photos(items):
         rights = json.load(open(RIGHTS_PATH, encoding='utf-8'))
     except (OSError, ValueError):
         rights = {}
+    try:
+        repicked = json.load(open(REPICK_PATH, encoding='utf-8'))
+    except (OSError, ValueError):
+        repicked = {}
     now = datetime.now(KST)
     recheck = (now - timedelta(days=14)).strftime('%Y%m%d')
     stale = (now - timedelta(days=21)).strftime('%Y%m%d')
@@ -271,12 +353,17 @@ def collect_photos(items):
         if k in cases:
             continue
         need_pic = pil and k not in have and nophoto.get(k, '0') < recheck
-        rr = rights.get(k)
-        need_rt = rr is None or (rr.get('t', '0') < stale and (it['dt'] or '9999') <= soon)
+        if repick:   # 다시 고르기: 이미 받은 부산 사진만 대상, 명세서는 건드리지 않음
+            need_pic = pil and k in have and k not in repicked and it['sd'] == '부산광역시'
+            need_rt = False
+        else:
+            rr = rights.get(k)
+            need_rt = rr is None or (rr.get('t', '0') < stale and (it['dt'] or '9999') <= soon)
         if need_pic or need_rt:
             bo, _, ms = it['id'].split('-')
             cases[k] = (re.sub(r'\(\d+\)$', '', it['cs']), bo, ms, need_pic)
-    log(f'상세정보(사진·명세서): 사진 {len(have)}건·명세서 {len(rights)}건 있음, 이번에 볼 사건 {len(cases)}건 (최대 {PHOTO_BUDGET}분)')
+    log(f'상세정보(사진·명세서): 사진 {len(have)}건·명세서 {len(rights)}건 있음, 이번에 볼 사건 {len(cases)}건 (최대 {PHOTO_BUDGET}분)'
+        + (' — 부산 사진 다시 고르기' if repick else ''))
     if not cases:
         return
     court = Court()
@@ -305,19 +392,26 @@ def collect_photos(items):
             pass
         if need_pic:
             pics = res.get('csPicLst') or []
-            pick = None
-            for code in ('000241', '000245'):           # 전경도 → 관련사진
-                c = [p for p in pics if p.get('cortAuctnPicDvsCd') == code and p.get('picFile')]
-                if c:
-                    pick = sorted(c, key=lambda p: num(p.get('cortAuctnPicSeq')) or 0)[0]
-                    break
+            try:
+                pick, _ = pick_photo(pics)
+            except Exception:  # noqa: BLE001  (고르기 실패 시 예전 방식: 전경도 → 관련사진 첫 장)
+                pick = None
+                for code in PIC_OK_CODES:
+                    c = [p for p in pics if p.get('cortAuctnPicDvsCd') == code and p.get('picFile')]
+                    if c:
+                        pick = sorted(c, key=lambda p: num(p.get('cortAuctnPicSeq')) or 0)[0]
+                        break
             if pick:
                 try:
                     with open(os.path.join(PHOTO_DIR, k + '.jpg'), 'wb') as f:
                         f.write(shrink(pick['picFile']))
                     got += 1
+                    if repick:
+                        repicked[k] = now.strftime('%Y%m%d')
                 except Exception:  # noqa: BLE001
                     none += 1
+            elif repick:
+                repicked[k] = now.strftime('%Y%m%d')     # 사진이 없어졌으면 기존 사진 그대로 두고 다시 보지 않음
             else:
                 nophoto[k] = now.strftime('%Y%m%d')
                 none += 1
@@ -326,9 +420,11 @@ def collect_photos(items):
             time.sleep(30)                          # 100건마다 30초 쉬기
             json.dump(nophoto, open(NOPHOTO_PATH, 'w', encoding='utf-8'))
             json.dump(rights, open(RIGHTS_PATH, 'w', encoding='utf-8'), ensure_ascii=False)
+            json.dump(repicked, open(REPICK_PATH, 'w', encoding='utf-8'))
         time.sleep(PHOTO_DELAY)
     json.dump(nophoto, open(NOPHOTO_PATH, 'w', encoding='utf-8'))
     json.dump(rights, open(RIGHTS_PATH, 'w', encoding='utf-8'), ensure_ascii=False)
+    json.dump(repicked, open(REPICK_PATH, 'w', encoding='utf-8'))
     log(f'상세정보 {n}건 확인 — 대표사진 {got}건 새로 받음 (사진 없음 {none}건), 명세서 요약 {len(rights)}건')
 
 
@@ -697,14 +793,17 @@ def push_photos(token, repo, active, have):
         remote = {f[:-4] for f in os.listdir(dst) if f.endswith('.jpg')}
         up = sorted((set(have) & active) - remote)
         gone = sorted(remote - active)
-        if not up and not gone:
+        import filecmp   # 다시 고른 사진(이름은 같고 내용이 바뀐 것)도 올림
+        changed = sorted(k for k in (set(have) & active & remote)
+                         if not filecmp.cmp(os.path.join(PHOTO_DIR, k + '.jpg'), os.path.join(dst, k + '.jpg'), shallow=False))
+        if not up and not gone and not changed:
             return remote
-        for k in up:
+        for k in up + changed:
             shutil.copyfile(os.path.join(PHOTO_DIR, k + '.jpg'), os.path.join(dst, k + '.jpg'))
         for k in gone:
             os.remove(os.path.join(dst, k + '.jpg'))
         run('add', '-A', 'data/gyeongmae/photos')
-        run('commit', '-q', '-m', f'경매 대표사진 +{len(up)} -{len(gone)}')
+        run('commit', '-q', '-m', f'경매 대표사진 +{len(up)} -{len(gone)}' + (f' 바꿈 {len(changed)}' if changed else ''))
         r = run('push', '-q', 'origin', 'HEAD:main', check=False)
         if r.returncode == 0:
             log(f'대표사진 올리기 완료 (+{len(up)} / 끝난 사건 -{len(gone)})')
@@ -855,6 +954,9 @@ def main():
         local_only = True
     t0 = time.time()
     os.makedirs(OUT_DIR, exist_ok=True)
+    repick = '--repick' in sys.argv
+    if repick and '--photos' not in sys.argv:
+        sys.argv.append('--photos')        # 다시 고르기도 목록은 그대로
     if '--photos' in sys.argv:          # 목록은 마지막 수집 결과 그대로, 사진만 더 받기
         last = sorted(f for f in os.listdir(OUT_DIR) if re.match(r'^\d{8}\.json$', f))
         if not last:
@@ -883,11 +985,11 @@ def main():
     if '--no-photos' not in sys.argv:
         before = len(os.listdir(PHOTO_DIR)) if os.path.isdir(PHOTO_DIR) else 0
         try:
-            collect_photos(items)
+            collect_photos(items, repick=repick)
         except Exception as e:  # noqa: BLE001
             log(f'대표사진 받기 중 오류({e})')
         after = len(os.listdir(PHOTO_DIR)) if os.path.isdir(PHOTO_DIR) else 0
-        if after != before or '--photos' in sys.argv:
+        if after != before or '--photos' in sys.argv:   # (다시 고르기는 파일 수가 그대로라 --photos 로 항상 올림)
             save_and_upload()                   # 새로 받은 사진 반영
     log(f'끝 ({int(time.time() - t0)}초)')
 
