@@ -452,7 +452,15 @@ function calc(){
   const holdInt = monthlyInt*n(D.holdMonths);
   const gain = market? market - bid - acqTax - costs - holdInt : 0;
   const jeonseInvest = jeonse? bid + acqTax + costs - jeonse : 0;
-  R = {risky, autoAssume, assumeAmt, bid, acqTax, acqRate:t.acqRate, loan, costs, equity, monthlyInt, gain, jeonseInvest, roe: equity>0&&market? gain/equity:0,
+  // 최저가 기준 시세차익: 인수 보증금이 「직접 입력」이면 그 값, 아니면 대항력 임차인 보증금을 최선(배당 다 받음)·최악(전액 인수)으로
+  const minP=n(D.minPrice);
+  const worstAssume = n(D.assumedDeposit) || Math.max(risky.reduce((a,t)=>a+n(t.deposit),0), n(D.assumeMax));
+  const bestAssume  = n(D.assumedDeposit) || autoAssume;
+  const tMin = getAcqTaxBreakdown(minP, D.houseCount||1, pt==='주택'?'아파트':pt, area>0&&area<=85);
+  const extraMin = minP*(tMin.acqRate+tMin.ruralRate+tMin.eduRate) + n(D.repair)+n(D.evict)+n(D.legal)+n(D.unpaidFee);
+  const gapBest  = market&&minP? market-minP-bestAssume : null;
+  const gapWorst = market&&minP? market-minP-worstAssume : null;
+  R = {gapBest, gapWorst, bestAssume, worstAssume, extraMin, risky, autoAssume, assumeAmt, bid, acqTax, acqRate:t.acqRate, loan, costs, equity, monthlyInt, gain, jeonseInvest, roe: equity>0&&market? gain/equity:0,
        bidRateApr: apr? bid/apr:0, bidRateMkt: market? bid/market:0, minRateMkt: market&&min? min/market:0};
   document.getElementById('kpi').innerHTML = [
     ['예상 낙찰가', eok(bid)+(apr?` (감정가 ${pct(bid,apr)})`:'')],
@@ -488,6 +496,22 @@ function autoTitle(){
   return `[${D.postType||'추천물건'}] ${loc} ${bn||D.usage||''}${py}${fail}`.replace(/\s+/g,' ').trim();
 }
 /* 난이도 자동 판단 */
+function gainBox(){
+  if(R.gapBest==null) return '';
+  const red='#dc2626', mk=n(D.marketPrice), mn=n(D.minPrice);
+  const range = R.gapWorst!==R.gapBest;
+  const big = v => `<span style="font-size:26px;font-weight:bold;color:${v>=0?red:'#6b7280'};">${v<0?'−':''}${eok(Math.abs(v))}</span>`;
+  const formula = `실거래 시세 ${wonShort(mk)} − 최저가 ${wonShort(mn)}${R.bestAssume&&!range?` − 인수 ${wonShort(R.bestAssume)}`:''}`;
+  let inner = `<p style="font-size:14px;font-weight:bold;color:#991b1b;margin:0 0 4px;">💰 실거래가 기준, 최저가에 낙찰받으면</p>`;
+  if(!range){
+    inner += `<p style="margin:2px 0;">${R.gapBest>=0?'예상 시세차익 ':'시세보다 '}${big(R.gapBest)}${R.gapBest<0?' <span style="font-size:15px;color:#6b7280;">비쌈</span>':''}</p>`;
+  } else {
+    inner += `<p style="margin:2px 0;">예상 시세차익 <span style="font-size:15px;color:#374151;">최대</span> ${big(R.gapBest)}</p>
+      <p style="font-size:14.5px;color:#374151;margin:4px 0 0;">단, 대항력 있는 임차인 보증금 <b>${wonShort(R.worstAssume)}</b>을 다 떠안으면 <b style="color:${R.gapWorst>=0?red:'#374151'};">${R.gapWorst<0?'−':''}${eok(Math.abs(R.gapWorst))}</b> — <b>배당 결과에 따라 갈립니다.</b></p>`;
+  }
+  inner += `<p style="font-size:12.5px;color:#6b7280;margin:6px 0 0;">${esc(formula)}${R.extraMin?` · 취득세·수리·명도비 약 ${wonShort(R.extraMin)} 별도`:''}${range?' · 정확한 인수 금액은 컨설팅에서':''}</p>`;
+  return `<table style="width:100%;border-collapse:collapse;margin:6px 0 10px;"><tr><td style="background:#fff1f2;border:2px solid #fecaca;padding:12px 16px;">${inner}</td></tr></table>`;
+}
 function levels(){
   const ten=ROWS.tenants, risky=(R.risky||[]);
   let right = D.rightLevel;
@@ -637,7 +661,8 @@ function renderShort(mode){
          + (tr.length? `<p style="font-size:14px;color:#6b7280;margin:2px 0;">최근 실거래: ${tr.map(t=>`${t.ym.slice(2)} ${esc(t.floor)}층 ${wonShort(t.price)}`).join(' · ')}</p>` : (D.marketBasis?`<p style="font-size:14px;color:#6b7280;margin:2px 0;">${esc(D.marketBasis)}</p>`:''));
     }
   }
-  if(pts.length){ h += `${SPC}<p style="${H}">${STD?"":"💡 "}이 물건, 왜 볼 만할까?</p>` + pts.map(x=>`<p style="${P}">✔ ${esc(x)}</p>`).join(''); }
+  const gb=gainBox();
+  if(pts.length||gb){ h += `${SPC}<p style="${H}">${STD?"":"💡 "}이 물건, 왜 볼 만할까?</p>` + gb + pts.map(x=>`<p style="${P}">✔ ${esc(x)}</p>`).join(''); }
   if(STD && D.locationText){ h += `${SPC}<p style="${H}">${STD?"":"📍 "}입지</p><p style="${P}">${esc(D.locationText).replace(/\n/g,'<br>')}</p>`; }
   h += `${SPC}<p style="${H}">${STD?"":"🚦 "}난이도 한눈에</p>
     <table style="width:100%;border-collapse:collapse;">
@@ -726,7 +751,7 @@ function render(){
 
   // 6. 해설
   const pts=lines(D.points), rks=lines(D.risks);
-  if(pts.length) h += `<div style="${S.h2}">6. 추천 포인트</div>${pts.map(x=>`<p style="${S.p}">✅ ${esc(x)}</p>`).join('')}`;
+  if(pts.length||R.gapBest!=null) h += `<div style="${S.h2}">6. 추천 포인트</div>${gainBox()}${pts.map(x=>`<p style="${S.p}">✅ ${esc(x)}</p>`).join('')}`;
   if(rks.length) h += `<div style="${S.h2}">${pts.length?7:6}. 주의할 점</div>${rks.map(x=>`<p style="${S.p}">⚠️ ${esc(x)}</p>`).join('')}`;
   if(D.strategy) h += `<div style="${S.h2}">입찰 전략</div><p style="${S.p}">${esc(D.strategy).replace(/\n/g,'<br>')}</p>`;
   if(D.closing) h += `<p style="${S.p}margin-top:22px;background:#f8fafc;border-radius:8px;padding:12px;">${esc(D.closing).replace(/\n/g,'<br>')}</p>`;
@@ -890,6 +915,7 @@ function buildPrompt(){
 - 임차인 note에는 전입·확정·배당·보증금·대항력 같은 다른 칸 정보를 되풀이하지 말고, 임차권등기·소유자 가족 관계처럼 다른 칸에 없는 사실만 15자 이내로 쓴다.
 - 이 글은 카페에 공개하는 「맛보기」 글이다. 핵심만 짧게 쓰고, 정확한 인수 금액 계산·입찰가·해결 방법은 쓰지 않는다 (컨설팅에서 다룬다).
 - oneLine: 30자 안팎, 이 물건의 매력을 한 문장으로 (과장 금지).
+- 「실거래 시세 − 최저가 − 인수 보증금」 시세차익은 화면이 따로 크게 계산해 보여 주므로 points에서 차익을 계산하지 않는다.
 - points: 정확히 3개, 각 30자 안팎. 숫자 하나씩 넣어 구체적으로 (예: "같은 평형 실거래 대비 70% 수준").
 - risks: 2~3개(중요한 순), 각 30자 안팎. 위험이 무엇인지만 쓰고 해결책은 쓰지 않는다 (예: "선순위 임차권 1.4억 — 인수 여부가 관건").
 - locationText는 2문장 이내로 역·학교·생활시설을 거리와 함께 쓴다. strategy는 컨설팅 회원용 상세 글에만 쓰이므로 3문장 이내로 쓴다.
@@ -1070,8 +1096,8 @@ window.receiveListing = function(r, photo){
     appraisal: comma(r.ap||0), minPrice: comma(r.mn||0), failCount: String(r.uf||0), saleDate: r.dt||'',
     salePlace: [r.tm,r.plc].filter(Boolean).join(' · '),
     note: [sp.length?'특수조건: '+sp.join(', '):'', r.ds?'중복·병합: '+r.ds:'', r.sh==='Y'?'지분 매각':'', r.bt==='Y'?'일괄 매각':''].filter(Boolean).join(' / '),
-    baseRightDate: ma.date, baseRightType: ma.type, assumedDeposit: r.ia? comma(r.ia):'', bidPrice: comma(r.mn||0)};
-  if(r.ia){ m.assumed='있음'; m.assumedText='대항력 있는 임차인 보증금 일부 인수 가능 (배당 후 잔액 '+eok(r.ia)+')'; }
+    baseRightDate: ma.date, baseRightType: ma.type, assumeMax: r.ia? comma(r.ia):'', bidPrice: comma(r.mn||0)};
+  if(r.ia){ m.assumed='있음'; m.assumedText='대항력 있는 임차인 보증금 최대 '+eok(r.ia)+' 인수 가능 (배당 결과에 따라)'; }
   else if(sp.some(t=>/유치권|법정지상권|선순위|가처분|대항력|임차권/.test(t))) m.assumed='확인 필요';
   if(sp.length) m.assumedText = (m.assumedText? m.assumedText+' / ':'') + sp.join(', ');
   // 유찰 횟수로 기일 이력 추정 (저감률은 감정가·최저가로 역산: 20% 또는 30%)
