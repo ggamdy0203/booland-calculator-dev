@@ -498,8 +498,9 @@ function calc(){
   const holdInt = monthlyInt*n(D.holdMonths);
   const gain = market? market - bid - acqTax - costs - holdInt : 0;
   const jeonseInvest = jeonse? bid + acqTax + costs - jeonse : 0;
-  // 최저가 기준 시세차익: 인수 보증금이 「직접 입력」이면 그 값, 아니면 대항력 임차인 보증금을 최선(배당 다 받음)·최악(전액 인수)으로
-  const minP=n(D.minPrice);
+  // 시세차익은 「예상 낙찰가」 기준 (안 넣었으면 최저가). 인수 보증금이 「직접 입력」이면 그 값, 아니면 대항력 임차인 보증금을 배당 계산으로
+  // (낙찰가가 높을수록 배당할 돈이 늘어 임차인이 더 받아 가므로 인수액도 줄어듦)
+  const minP = bid || n(D.minPrice);
   const distMin = distribute(minP);
   // 임차인 자료가 있으면 배당 계산 한 값, 경매 물건 탭 요약(최대 인수액)만 있으면 0 ~ 최대 범위
   const known = risky.length>0;
@@ -509,7 +510,8 @@ function calc(){
   const extraMin = minP*(tMin.acqRate+tMin.ruralRate+tMin.eduRate) + n(D.repair)+n(D.evict)+n(D.legal)+n(D.unpaidFee);
   const gapBest  = market&&minP? market-minP-bestAssume : null;
   const gapWorst = market&&minP? market-minP-worstAssume : null;
-  R = {distMin, gapBest, gapWorst, bestAssume, worstAssume, extraMin, risky, autoAssume, assumeAmt, bid, acqTax, acqRate:t.acqRate, loan, costs, equity, monthlyInt, gain, jeonseInvest, roe: equity>0&&market? gain/equity:0,
+  const atMin = !n(D.bidPrice) || n(D.bidPrice) === n(D.minPrice);
+  R = {atMin, basePrice:minP, distMin, gapBest, gapWorst, bestAssume, worstAssume, extraMin, risky, autoAssume, assumeAmt, bid, acqTax, acqRate:t.acqRate, loan, costs, equity, monthlyInt, gain, jeonseInvest, roe: equity>0&&market? gain/equity:0,
        bidRateApr: apr? bid/apr:0, bidRateMkt: market? bid/market:0, minRateMkt: market&&min? min/market:0};
   document.getElementById('kpi').innerHTML = [
     ['예상 낙찰가', eok(bid)+(apr?` (감정가 ${pct(bid,apr)})`:'')],
@@ -557,12 +559,13 @@ function placesBlock(){
 }
 function gainBox(){
   if(R.gapBest==null) return '';
-  const red='#dc2626', mk=n(D.marketPrice), mn=n(D.minPrice);
+  const red='#dc2626', mk=n(D.marketPrice), mn=R.basePrice||n(D.minPrice);
+  const lbl = R.atMin ? '최저가' : '예상 낙찰가';
   const big = v => `<span style="font-size:26px;font-weight:bold;color:${v>=0?red:'#6b7280'};">${v<0?'−':''}${eok(Math.abs(v))}</span>`;
   const range = R.gapWorst!==R.gapBest;
   const dm = R.distMin || {detail:[]};
   const tenantCase = !n(D.assumedDeposit) && dm.detail.length>0;
-  let inner = `<p style="font-size:14px;font-weight:bold;color:#991b1b;margin:0 0 4px;">💰 실거래가 기준, 최저가에 낙찰받으면</p>`;
+  let inner = `<p style="font-size:14px;font-weight:bold;color:#991b1b;margin:0 0 4px;">💰 실거래가 기준, ${R.atMin ? '최저가에' : `예상 낙찰가 ${wonShort(mn)}에`} 낙찰받으면</p>`;
   if(!range){
     inner += `<p style="margin:2px 0;">${R.gapBest>=0?'예상 시세차익 약 ':'시세보다 '}${big(R.gapBest)}${R.gapBest<0?' <span style="font-size:15px;color:#6b7280;">비쌈</span>':''}</p>`;
     if(tenantCase && R.bestAssume>0){
@@ -576,7 +579,7 @@ function gainBox(){
     inner += `<p style="margin:2px 0;">예상 시세차익 <span style="font-size:15px;color:#374151;">최대</span> ${big(R.gapBest)}</p>
       <p style="font-size:14.5px;color:#374151;margin:4px 0 0;word-break:keep-all;">단, 인수할 수 있는 보증금이 최대 <b>${wonShort(R.worstAssume)}</b> — 다 떠안으면 <b>${R.gapWorst<0?'−':''}${eok(Math.abs(R.gapWorst))}</b>. 배당 결과에 따라 갈립니다.</p>`;
   }
-  const formula = `실거래 시세 ${wonShort(mk)} − (최저가 ${wonShort(mn)}${R.bestAssume&&!range?` + 인수 ${wonShort(R.bestAssume)}`:''})`;
+  const formula = `실거래 시세 ${wonShort(mk)} − (${lbl} ${wonShort(mn)}${R.bestAssume&&!range?` + 인수 ${wonShort(R.bestAssume)}`:''})`;
   const notes = [formula];
   if(tenantCase) notes.push(`집행비용 등 약 ${wonShort(seniorCost())} 먼저 공제 가정`);
   if(R.extraMin) notes.push(`취득세·수리·명도비 약 ${wonShort(R.extraMin)} 별도`);
