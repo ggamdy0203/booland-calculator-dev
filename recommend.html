@@ -82,9 +82,11 @@
   <div class="card">
     <div class="card-h">① 캡처 · PDF 올려서 자동 정리 <span style="font-weight:400;font-size:11px">탱크옥션 화면 · 법원 서류 PDF · 등기부 · 실거래가 등</span></div>
     <div class="card-b">
-      <div id="drop" tabindex="0" style="border:2px dashed #93c5fd;border-radius:10px;padding:18px;text-align:center;background:#f8fbff;cursor:pointer;outline:none"
-           onclick="document.getElementById('imgIn').click()">
-        <div style="font-size:14px;font-weight:700;color:var(--blue)">📷 캡처 · 📄 PDF — 여기를 눌러 선택 · 끌어다 놓기 · Ctrl+V 붙여넣기</div>
+      <div id="drop" tabindex="0" style="border:2px dashed #93c5fd;border-radius:10px;padding:18px;text-align:center;background:#f8fbff;cursor:pointer;outline:none;position:relative"
+           onclick="setPasteTarget('auto')">
+        <span class="pt-badge" id="ptAuto">⌨ 지금 Ctrl+V 하면 여기로</span>
+        <div style="font-size:14px;font-weight:700;color:var(--blue)">📷 캡처 · 📄 PDF — 이 칸을 누르고 Ctrl+V · 끌어다 놓기</div>
+        <button type="button" style="margin-top:6px;padding:4px 10px;font-size:12px" onclick="event.stopPropagation();setPasteTarget('auto');document.getElementById('imgIn').click()">📁 파일에서 고르기</button>
         <div class="hint" style="margin-top:4px">여러 개 가능 (최대 12개). 매각물건명세서·현황조사서·감정평가서·등기부 PDF와 탱크옥션·시세 화면 캡처를 함께 올리면 좋습니다. PDF는 합계 25MB까지.</div>
       </div>
       <input type="file" id="imgIn" accept="image/*,application/pdf,.pdf" multiple style="display:none" onchange="addImages(this.files);this.value=''">
@@ -125,9 +127,11 @@
   <div class="card">
     <div class="card-h">📷 물건 사진 <span style="font-weight:400;font-size:11px">첫 사진이 글 맨 위·대표 이미지에 크게 들어갑니다 (최대 4장)</span></div>
     <div class="card-b">
-      <div id="phDrop" tabindex="0" style="border:2px dashed #fcd34d;border-radius:10px;padding:12px;text-align:center;background:#fffbeb;cursor:pointer;outline:none"
-           onclick="document.getElementById('phIn').click()">
-        <b style="color:#b45309">🖼 사진 선택 · 끌어다 놓기 · 이 칸을 누른 뒤 Ctrl+V</b>
+      <div id="phDrop" tabindex="0" style="border:2px dashed #fcd34d;border-radius:10px;padding:12px;text-align:center;background:#fffbeb;cursor:pointer;outline:none;position:relative"
+           onclick="setPasteTarget('photo')">
+        <span class="pt-badge" id="ptPhoto">⌨ 지금 Ctrl+V 하면 여기로</span>
+        <b style="color:#b45309">🖼 이 칸을 한 번 누르고 Ctrl+V · 끌어다 놓기</b>
+        <div><button type="button" style="margin-top:6px;padding:4px 10px;font-size:12px" onclick="event.stopPropagation();setPasteTarget('photo');document.getElementById('phIn').click()">📁 파일에서 고르기</button></div>
         <div class="hint" style="margin-top:3px">감정평가서·현황조사 사진, 직접 찍은 임장 사진, 지도 캡처 등. 캡처 도구(Win+Shift+S)로 잘라서 붙여넣으면 편합니다.</div>
       </div>
       <input type="file" id="phIn" accept="image/*" multiple style="display:none" onchange="addPhotos(this.files);this.value=''">
@@ -1250,11 +1254,39 @@ function renderThumbs(){ document.getElementById('thumbs').innerHTML=IMGS.map((i
     : `<img src="${im.url}" style="height:78px;border-radius:6px;border:1px solid var(--border);display:block">`}<button class="x" style="position:absolute;top:0;right:0;background:#fff;border-radius:0 6px 0 6px" onclick="IMGS.splice(${i},1);renderThumbs()">✕</button></div>`).join('');
   if(IMGS.length){ const np=IMGS.filter(x=>x.pdf).length; msg('capMsg','info',`${[IMGS.length-np?'캡처 '+(IMGS.length-np)+'장':'', np?'PDF '+np+'개':''].filter(Boolean).join(' · ')} 준비됨. [올린 자료로 자동 정리]를 누르세요.${np?' (PDF는 쪽수가 많을수록 시간과 사용료가 늘어납니다)':''}`); } }
 function clearImages(){ IMGS=[]; renderThumbs(); document.getElementById('capMsg').className='msg'; }
+// Ctrl+V 로 붙여넣은 캡처가 어느 칸으로 갈지: 마지막으로 누른 칸 (자동 정리 ↔ 물건 사진)
+let PASTE_TO='auto';
+function setPasteTarget(t){
+  PASTE_TO=t;
+  const a=document.getElementById('drop'), p=document.getElementById('phDrop');
+  a.style.borderStyle = t==='auto'?'solid':'dashed'; a.style.boxShadow = t==='auto'?'0 0 0 3px #bfdbfe':'none';
+  p.style.borderStyle = t==='photo'?'solid':'dashed'; p.style.boxShadow = t==='photo'?'0 0 0 3px #fde68a':'none';
+  document.getElementById('ptAuto').style.display = t==='auto'?'':'none';
+  document.getElementById('ptPhoto').style.display = t==='photo'?'':'none';
+}
+(function(){
+  const st=document.createElement('style');
+  st.textContent='.pt-badge{position:absolute;top:-11px;right:10px;background:#111827;color:#fff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px}';
+  document.head.appendChild(st);
+  // 각 카드 안 아무 데나 눌러도 그 칸이 붙여넣기 대상이 됨 (입력칸 제외)
+  document.addEventListener('click',e=>{
+    if(e.target.closest('input,textarea,select')) return;
+    if(e.target.closest('#phDrop') || e.target.closest('#phList')) setPasteTarget('photo');
+    else if(e.target.closest('#drop') || e.target.closest('#thumbs')) setPasteTarget('auto');
+  },true);
+  setTimeout(()=>setPasteTarget('auto'),0);
+})();
 (function initDrop(){ const d=document.getElementById('drop');
   d.addEventListener('dragover',e=>{e.preventDefault();d.style.background='#e8f0fe'});
   d.addEventListener('dragleave',()=>d.style.background='#f8fbff');
   d.addEventListener('drop',e=>{e.preventDefault();d.style.background='#f8fbff';addImages(e.dataTransfer.files)});
-  document.addEventListener('paste',e=>{ const fs=[...(e.clipboardData?.items||[])].filter(it=>it.kind==='file'&&(it.type.startsWith('image/')||it.type==='application/pdf')).map(it=>it.getAsFile()); if(fs.length){ e.preventDefault(); addImages(fs); } });
+  document.addEventListener('paste',e=>{
+    const fs=[...(e.clipboardData?.items||[])].filter(it=>it.kind==='file'&&(it.type.startsWith('image/')||it.type==='application/pdf')).map(it=>it.getAsFile());
+    if(!fs.length) return;
+    e.preventDefault();
+    if(PASTE_TO==='photo'){ addPhotos(fs.filter(f=>f.type.startsWith('image/'))); msg('phMsg','ok','✔ 캡처를 물건 사진에 넣었습니다.'); }
+    else addImages(fs);
+  });
 })();
 
 /* ════════════════ 복사 · 내보내기 ════════════════ */
@@ -1342,7 +1374,6 @@ async function addPhotos(files){
   d.addEventListener('dragover',e=>{e.preventDefault();d.style.background='#fef3c7'});
   d.addEventListener('dragleave',()=>d.style.background='#fffbeb');
   d.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();d.style.background='#fffbeb';addPhotos(e.dataTransfer.files)});
-  d.addEventListener('paste',e=>{ const fs=[...(e.clipboardData?.items||[])].filter(it=>it.type.startsWith('image/')).map(it=>it.getAsFile()); if(fs.length){ e.preventDefault(); e.stopPropagation(); addPhotos(fs); } });
 })();
 /* 경매 물건 탭이 모아 둔 법원 사진 자동 찾기: data/gyeongmae/photos/{법원코드}-{연도}0130{번호6자리}.jpg */
 const COURT_CODE = {"강릉지원":"B000261","거창지원":"B000424","경주지원":"B000312","고양지원":"B214807","공주지원":"B000284","광주지방법원":"B000510","군산지원":"B000521","김천지원":"B000313","남양주지원":"B214804","남원지원":"B000523","논산지원":"B000282","대구서부지원":"B000320","대구지방법원":"B000310","대전지방법원":"B000280","동부지원":"B000412","마산지원":"B000431","목포지원":"B000511","밀양지원":"B000423","부산서부지원":"B000414","부산지방법원":"B000410","부천지원":"B000241","상주지원":"B000314","서산지원":"B000285","서울남부지방법원":"B000212","서울동부지방법원":"B000211","서울북부지방법원":"B000213","서울서부지방법원":"B000215","서울중앙지방법원":"B000210","성남지원":"B000251","속초지원":"B000263","수원지방법원":"B000250","순천지원":"B000513","안동지원":"B000311","안산지원":"B250826","안양지원":"B000254","여주지원":"B000252","영덕지원":"B000316","영월지원":"B000264","울산지방법원":"B000411","원주지원":"B000262","의성지원":"B000315","의정부지방법원":"B000214","인천지방법원":"B000240","장흥지원":"B000512","전주지방법원":"B000520","정읍지원":"B000522","제주지방법원":"B000530","제천지원":"B000272","진주지원":"B000421","창원지방법원":"B000420","천안지원":"B000283","청주지방법원":"B000270","춘천지방법원":"B000260","충주지원":"B000271","통영지원":"B000422","평택지원":"B000253","포항지원":"B000317","해남지원":"B000514","홍성지원":"B000281"};
