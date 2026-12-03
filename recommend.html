@@ -1249,15 +1249,51 @@ function clearImages(){ IMGS=[]; renderThumbs(); document.getElementById('capMsg
 })();
 
 /* ════════════════ 복사 · 내보내기 ════════════════ */
-async function copyRich(){
-  const html=document.getElementById('preview').innerHTML, text=document.getElementById('preview').innerText;
+// 네이버 카페 글쓰기는 붙여넣은 글 안의 「data:」 사진(이 화면에서 올린 사진)을 버리고, 인터넷 주소(https) 사진만 받아 줌.
+// → 복사할 때 그런 사진 자리에 「📷 사진 N 붙여넣을 자리」 줄을 넣고, 사진은 [사진 N 복사] 버튼으로 한 장씩 붙여넣게 함
+function cafeHtml(){
+  const box=document.getElementById('preview').cloneNode(true);
+  const local=[]; let n=0;
+  box.querySelectorAll('img').forEach(img=>{
+    if(!/^(data:|blob:)/.test(img.getAttribute('src')||'')) return;
+    n++; local.push(img.getAttribute('src'));
+    const ph=document.createElement('p');
+    ph.setAttribute('style','text-align:center;margin:10px 0;padding:10px;border:2px dashed #f59e0b;border-radius:8px;color:#b45309;font-weight:700;');
+    ph.textContent=`📷 사진 ${n} 붙여넣을 자리 — 이 줄을 지우고 부랜드의 [사진 ${n} 복사] → Ctrl+V`;
+    const td=img.closest('td'), tb=img.closest('table');
+    if(td && tb){ (tb._ph=tb._ph||[]).push(ph); img.remove(); } else img.replaceWith(ph);
+  });
+  // 사진 표(가로 여러 장)는 표째 빼고 자리 표시 줄을 세로로
+  box.querySelectorAll('table').forEach(tb=>{ if(tb._ph){ const frag=document.createDocumentFragment(); tb._ph.forEach(x=>frag.appendChild(x)); tb.querySelectorAll('img').forEach(im=>{ const p=document.createElement('p'); p.style.textAlign='center'; p.appendChild(im); frag.appendChild(p); }); tb.replaceWith(frag); } });
+  return { html: box.innerHTML, text: box.innerText, local };
+}
+async function copyLocalPhoto(i){
+  const src=window._cafeLocal?.[i]; if(!src) return;
   try{
-    await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([text],{type:'text/plain'})})]);
+    const im=new Image(); im.src=src; await im.decode();
+    const cv=document.createElement('canvas'); cv.width=im.naturalWidth; cv.height=im.naturalHeight; cv.getContext('2d').drawImage(im,0,0);
+    const blob=await new Promise(r=>cv.toBlob(r,'image/png'));
+    await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);
+    document.getElementById('cpPh'+i).textContent=`✔ 사진 ${i+1} 복사됨 — 카페에서 Ctrl+V`;
+  }catch(e){ const a=document.createElement('a'); a.href=src; a.download=`사진${i+1}.jpg`; a.click(); document.getElementById('cpPh'+i).textContent=`사진 ${i+1} 내려받음 — 카페 [사진] 버튼으로 올리기`; }
+}
+function downloadLocalPhotos(){ (window._cafeLocal||[]).forEach((src,i)=>{ const a=document.createElement('a'); a.href=src; a.download=`추천물건_사진${i+1}.jpg`; setTimeout(()=>a.click(),i*300); }); }
+async function copyRich(){
+  const c=cafeHtml(); window._cafeLocal=c.local;
+  try{
+    await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([c.html],{type:'text/html'}),'text/plain':new Blob([c.text],{type:'text/plain'})})]);
   }catch(e){
-    const rng=document.createRange(); rng.selectNodeContents(document.getElementById('preview'));
-    const s=getSelection(); s.removeAllRanges(); s.addRange(rng); document.execCommand('copy'); s.removeAllRanges();
+    const tmp=document.createElement('div'); tmp.innerHTML=c.html; tmp.style.cssText='position:fixed;left:-9999px;top:0'; document.body.appendChild(tmp);
+    const rng=document.createRange(); rng.selectNodeContents(tmp);
+    const s=getSelection(); s.removeAllRanges(); s.addRange(rng); document.execCommand('copy'); s.removeAllRanges(); tmp.remove();
   }
-  msg('copyMsg','ok','✔ 복사했습니다. 네이버 카페·프리미엄콘텐츠 글쓰기 화면에서 Ctrl+V 하세요.'+((ROWS.photos||[]).length?' 사진이 안 붙으면 [🎨 대표 이미지]를 내려받아 [사진] 버튼으로 올려 주세요.':'')+' (제목: '+esc(D.title||((D.format||'std')!=='full'?'['+(D.postType||'추천물건')+'] '+shortTitle():autoTitle()))+')');
+  const title=esc(D.title||((D.format||'std')!=='full'?'['+(D.postType||'추천물건')+'] '+shortTitle():autoTitle()));
+  msg('copyMsg','ok','✔ 글을 복사했습니다. 네이버 카페·프리미엄콘텐츠 글쓰기 화면에서 Ctrl+V 하세요. (제목: '+title+')'
+    +(c.local.length?`<div style="margin-top:8px;padding:8px;background:#fffbeb;border-radius:8px;color:#92400e">
+      <b>직접 올린 사진 ${c.local.length}장은 네이버가 글 붙여넣기로는 받지 않아</b> 글 안에 「📷 사진 N 붙여넣을 자리」 줄로 들어갔습니다.<br>
+      그 줄을 지우고 커서를 둔 뒤, 아래 버튼을 누르고 카페에서 <b>Ctrl+V</b> 하세요 (한 장씩).<br>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${c.local.map((_,i)=>`<button id="cpPh${i}" onclick="copyLocalPhoto(${i})">📷 사진 ${i+1} 복사</button>`).join('')}
+      <button onclick="downloadLocalPhotos()">⬇ 모두 내려받기</button></div></div>`:''));
 }
 async function copyText(){ await navigator.clipboard.writeText(document.getElementById('preview').innerText); msg('copyMsg','ok','✔ 텍스트만 복사했습니다.'); }
 /* ════════════════ 물건 사진 ════════════════ */
