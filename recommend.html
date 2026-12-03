@@ -330,6 +330,9 @@
     <input id="setSrv" style="margin-bottom:10px" placeholder="http://localhost:8765">
     <label>글쓴이 이름 (글 하단 표시)</label>
     <input id="setAuthor" style="margin-bottom:10px" placeholder="껀후TV">
+    <label>GitHub 토큰 <span style="color:var(--muted)">(선택 — 직접 올린 사진을 카페 글에 자동으로 넣기용)</span></label>
+    <input id="setGhToken" type="password" style="margin-bottom:4px" placeholder="github_pat_… (booland-calculator-dev, Contents 쓰기 권한)">
+    <div class="hint" style="margin-bottom:10px">넣어 두면 [카페에 붙여넣기용 복사] 때 직접 올린 사진을 저장소(data/reco)에 올려 인터넷 주소로 바꿔 줍니다 → Ctrl+V 한 번에 사진까지 들어감. 경매 수집기에 넣은 토큰과 같은 것을 써도 됩니다.</div>
     <div class="hint">인증키는 이 브라우저에만 저장되고 다른 곳으로 보내지 않습니다 (AI 인증키는 Claude에 요청할 때만 사용).</div>
     <div class="row" style="justify-content:flex-end;margin-top:12px"><button onclick="closeSettings()">닫기</button><button class="primary" onclick="saveSettings()">저장</button></div>
   </div>
@@ -1294,19 +1297,39 @@ function setPasteTarget(t){
 // → 복사할 때 그런 사진 자리에 「📷 사진 N 붙여넣을 자리」 줄을 넣고, 사진은 [사진 N 복사] 버튼으로 한 장씩 붙여넣게 함
 function cafeHtml(){
   const box=document.getElementById('preview').cloneNode(true);
-  const local=[]; let n=0;
+  const local=[];
   box.querySelectorAll('img').forEach(img=>{
     if(!/^(data:|blob:)/.test(img.getAttribute('src')||'')) return;
-    n++; local.push(img.getAttribute('src'));
-    const ph=document.createElement('p');
-    ph.setAttribute('style','text-align:center;margin:10px 0;padding:10px;border:2px dashed #f59e0b;border-radius:8px;color:#b45309;font-weight:700;');
-    ph.textContent=`📷 사진 ${n} 붙여넣을 자리 — 이 줄을 지우고 부랜드의 [사진 ${n} 복사] → Ctrl+V`;
-    const td=img.closest('td'), tb=img.closest('table');
-    if(td && tb){ (tb._ph=tb._ph||[]).push(ph); img.remove(); } else img.replaceWith(ph);
+    local.push(img.getAttribute('src'));
+    const td=img.closest('td'), p=img.parentElement;
+    const cap = td ? null : (p && p.nextElementSibling && /text-align:center/.test(p.nextElementSibling.getAttribute('style')||'') ? p.nextElementSibling : null);
+    if(td){ td.remove(); } else { img.remove(); if(cap && cap.textContent.length<40) cap.remove(); }
   });
-  // 사진 표(가로 여러 장)는 표째 빼고 자리 표시 줄을 세로로
-  box.querySelectorAll('table').forEach(tb=>{ if(tb._ph){ const frag=document.createDocumentFragment(); tb._ph.forEach(x=>frag.appendChild(x)); tb.querySelectorAll('img').forEach(im=>{ const p=document.createElement('p'); p.style.textAlign='center'; p.appendChild(im); frag.appendChild(p); }); tb.replaceWith(frag); } });
+  box.querySelectorAll('table').forEach(tb=>{ if(!tb.querySelector('td') && !tb.querySelector('th')) tb.remove(); });
   return { html: box.innerHTML, text: box.innerText, local };
+}
+// 직접 올린 사진(data:)을 GitHub 저장소에 올리고 인터넷 주소로 바꿈 (설정에 GitHub 토큰이 있을 때)
+async function hostLocalPhotos(){
+  const token=LS.get('bl_gh_token'); const ph=ROWS.photos||[];
+  const todo=ph.filter(p=>/^data:image\//.test(p.src));
+  if(!token || !todo.length) return 0;
+  let done=0;
+  for(const p of todo){
+    const b64=p.src.split(',')[1];
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(b64)))).map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,16);
+    const path=`data/reco/${hash}.jpg`;
+    const api=`https://api.github.com/repos/ggamdy0203/booland-calculator-dev/contents/${path}`;
+    const H={Authorization:`Bearer ${token}`,Accept:'application/vnd.github+json'};
+    let ok = (await fetch(api,{headers:H})).ok;          // 이미 올린 사진이면 다시 안 올림
+    if(!ok){
+      const r=await fetch(api,{method:'PUT',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify({message:'추천물건 글 사진',content:b64})});
+      if(!r.ok){ const t=await r.text(); throw new Error(r.status===401||r.status===403?'GitHub 토큰이 맞지 않거나 쓰기 권한이 없습니다':'GitHub 올리기 실패 ('+r.status+') '+t.slice(0,80)); }
+      ok=true;
+    }
+    p.src=`https://raw.githubusercontent.com/ggamdy0203/booland-calculator-dev/main/${path}`; done++;
+  }
+  renderPhotos(); render();
+  return done;
 }
 async function copyLocalPhoto(i){
   const src=window._cafeLocal?.[i]; if(!src) return;
@@ -1320,6 +1343,11 @@ async function copyLocalPhoto(i){
 }
 function downloadLocalPhotos(){ (window._cafeLocal||[]).forEach((src,i)=>{ const a=document.createElement('a'); a.href=src; a.download=`추천물건_사진${i+1}.jpg`; setTimeout(()=>a.click(),i*300); }); }
 async function copyRich(){
+  let hosted=0, hostErr='';
+  if((ROWS.photos||[]).some(p=>/^data:image\//.test(p.src)) && LS.get('bl_gh_token')){
+    msg('copyMsg','info','직접 올린 사진을 인터넷 주소로 바꾸는 중... (처음 한 번 몇 초)');
+    try{ hosted=await hostLocalPhotos(); }catch(e){ hostErr=e.message; }
+  }
   const c=cafeHtml(); window._cafeLocal=c.local;
   try{
     await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([c.html],{type:'text/html'}),'text/plain':new Blob([c.text],{type:'text/plain'})})]);
@@ -1330,11 +1358,13 @@ async function copyRich(){
   }
   const title=esc(D.title||((D.format||'std')!=='full'?'['+(D.postType||'추천물건')+'] '+shortTitle():autoTitle()));
   msg('copyMsg','ok','✔ 글을 복사했습니다. 네이버 카페·프리미엄콘텐츠 글쓰기 화면에서 Ctrl+V 하세요. (제목: '+title+')'
+    +(hosted?` 직접 올린 사진 ${hosted}장도 함께 들어갑니다.`:'')
     +(c.local.length?`<div style="margin-top:8px;padding:8px;background:#fffbeb;border-radius:8px;color:#92400e">
-      <b>직접 올린 사진 ${c.local.length}장은 네이버가 글 붙여넣기로는 받지 않아</b> 글 안에 「📷 사진 N 붙여넣을 자리」 줄로 들어갔습니다.<br>
-      그 줄을 지우고 커서를 둔 뒤, 아래 버튼을 누르고 카페에서 <b>Ctrl+V</b> 하세요 (한 장씩).<br>
+      ${hostErr?`<b>✖ ${esc(hostErr)}</b><br>`:''}직접 올린 사진 ${c.local.length}장은 네이버가 붙여넣기로 받지 않아 글에서 뺐습니다.
+      필요하면 카페 글 원하는 곳에 커서를 두고 아래 버튼 → <b>Ctrl+V</b>.
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${c.local.map((_,i)=>`<button id="cpPh${i}" onclick="copyLocalPhoto(${i})">📷 사진 ${i+1} 복사</button>`).join('')}
-      <button onclick="downloadLocalPhotos()">⬇ 모두 내려받기</button></div></div>`:''));
+      <button onclick="downloadLocalPhotos()">⬇ 모두 내려받기</button></div>
+      ${hostErr?'':'<div style="margin-top:6px;font-size:11.5px">⚙ 설정에 <b>GitHub 토큰</b>을 넣어 두면 다음부터 사진까지 Ctrl+V 한 번에 들어갑니다.</div>'}</div>`:''));
 }
 async function copyText(){ await navigator.clipboard.writeText(document.getElementById('preview').innerText); msg('copyMsg','ok','✔ 텍스트만 복사했습니다.'); }
 /* ════════════════ 물건 사진 ════════════════ */
@@ -1476,11 +1506,11 @@ function resetDraft(){ PENDING_AI=null; D={...DEFAULTS}; ROWS={schedule:[],tenan
 /* ════════════════ 설정 ════════════════ */
 function openSettings(){ document.getElementById('setDataKey').value=LS.get('re_api_key'); document.getElementById('setAiKey').value=LS.get('bl_ai_key');
   document.getElementById('setAiModel').value=LS.get('bl_ai_model','claude-sonnet-5-5'); document.getElementById('setSrv').value=LS.get('bl_srv','http://localhost:8765');
-  document.getElementById('setAuthor').value=LS.get('bl_author'); document.getElementById('setBg').style.display='flex'; }
+  document.getElementById('setAuthor').value=LS.get('bl_author'); document.getElementById('setGhToken').value=LS.get('bl_gh_token'); document.getElementById('setBg').style.display='flex'; }
 function closeSettings(){ document.getElementById('setBg').style.display='none'; }
 function saveSettings(){ LS.set('re_api_key',document.getElementById('setDataKey').value.trim()); LS.set('bl_ai_key',document.getElementById('setAiKey').value.trim());
   LS.set('bl_ai_model',document.getElementById('setAiModel').value.trim()||'claude-sonnet-5-5'); LS.set('bl_srv',document.getElementById('setSrv').value.trim()||'http://localhost:8765');
-  LS.set('bl_author',document.getElementById('setAuthor').value.trim()); closeSettings(); checkServer(); render(); }
+  LS.set('bl_author',document.getElementById('setAuthor').value.trim()); LS.set('bl_gh_token',document.getElementById('setGhToken').value.trim()); closeSettings(); checkServer(); render(); }
 
 /* ════════════════ 예시 ════════════════ */
 function loadSample(){
