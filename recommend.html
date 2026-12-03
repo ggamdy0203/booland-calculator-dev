@@ -1308,9 +1308,10 @@ function cafeHtml(){
   box.querySelectorAll('table').forEach(tb=>{ if(!tb.querySelector('td') && !tb.querySelector('th')) tb.remove(); });
   return { html: box.innerHTML, text: box.innerText, local };
 }
+function cleanGhToken(v){ const m=String(v||'').match(/(github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,})/); return m? m[1] : String(v||'').trim(); }
 // 직접 올린 사진(data:)을 GitHub 저장소에 올리고 인터넷 주소로 바꿈 (설정에 GitHub 토큰이 있을 때)
 async function hostLocalPhotos(){
-  const token=LS.get('bl_gh_token'); const ph=ROWS.photos||[];
+  const token=cleanGhToken(LS.get('bl_gh_token')); const ph=ROWS.photos||[];
   const todo=ph.filter(p=>/^data:image\//.test(p.src));
   if(!token || !todo.length) return 0;
   let done=0;
@@ -1323,7 +1324,12 @@ async function hostLocalPhotos(){
     let ok = (await fetch(api,{headers:H})).ok;          // 이미 올린 사진이면 다시 안 올림
     if(!ok){
       const r=await fetch(api,{method:'PUT',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify({message:'추천물건 글 사진',content:b64})});
-      if(!r.ok){ const t=await r.text(); throw new Error(r.status===401||r.status===403?'GitHub 토큰이 맞지 않거나 쓰기 권한이 없습니다':'GitHub 올리기 실패 ('+r.status+') '+t.slice(0,80)); }
+      if(!r.ok){ let m=''; try{ m=(await r.json()).message||''; }catch(e){}
+        const why = r.status===401 ? '토큰이 맞지 않습니다 (복사가 덜 됐거나 지워진 토큰)'
+          : r.status===403 ? '이 토큰에 쓰기 권한이 없습니다 (Contents: Read and write, booland-calculator-dev 선택 확인)'
+          : r.status===404 ? '이 토큰으로 booland-calculator-dev 저장소에 접근할 수 없습니다 (토큰 만들 때 저장소 선택 확인)'
+          : '올리기 실패';
+        throw new Error(`GitHub ${why} — HTTP ${r.status}${m?' · '+m:''} · 넣은 토큰: ${token.slice(0,11)}…${token.slice(-4)} (${token.length}자)`); }
       ok=true;
     }
     p.src=`https://raw.githubusercontent.com/ggamdy0203/booland-calculator-dev/main/${path}`; done++;
@@ -1510,7 +1516,7 @@ function openSettings(){ document.getElementById('setDataKey').value=LS.get('re_
 function closeSettings(){ document.getElementById('setBg').style.display='none'; }
 function saveSettings(){ LS.set('re_api_key',document.getElementById('setDataKey').value.trim()); LS.set('bl_ai_key',document.getElementById('setAiKey').value.trim());
   LS.set('bl_ai_model',document.getElementById('setAiModel').value.trim()||'claude-sonnet-5-5'); LS.set('bl_srv',document.getElementById('setSrv').value.trim()||'http://localhost:8765');
-  LS.set('bl_author',document.getElementById('setAuthor').value.trim()); LS.set('bl_gh_token',document.getElementById('setGhToken').value.trim()); closeSettings(); checkServer(); render(); }
+  LS.set('bl_author',document.getElementById('setAuthor').value.trim()); LS.set('bl_gh_token',cleanGhToken(document.getElementById('setGhToken').value)); closeSettings(); checkServer(); render(); }
 
 /* ════════════════ 예시 ════════════════ */
 function loadSample(){
