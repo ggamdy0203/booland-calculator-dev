@@ -219,6 +219,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.min.js"></script>
+<script src="keys.js?v=1"></script>
 <script src="boo-common.js?v=4"></script>
 <script>
 // ─────────────────────────────────────────────────────────────
@@ -226,7 +227,7 @@
 //  자료는 scripts/fetch_gongmae.py 가 매주 자동 수집 (README 참고)
 // ─────────────────────────────────────────────────────────────
 const PAGE_KIND = 'pm';   // 관심물건 구분 (gm=경매, pm=공매)
-const VWORLD_KEY = '6B1FB0CA-A5B8-434F-AFD2-709AFD6ACA02';
+const VWORLD_KEY = (window.BOOKEYS && BOOKEYS.get('vworld')) || '6B1FB0CA-A5B8-434F-AFD2-709AFD6ACA02';  // ⚙ 설정 탭에서 관리
 const PAGE = 200;
 const $ = id => document.getElementById(id);
 const won = v => (v == null || v === '') ? '-' : Number(v).toLocaleString('ko-KR');
@@ -664,7 +665,7 @@ $('q').addEventListener('keydown', async e => {
   // 목록에 없으면 주소로 보고 지도만 이동 (카카오 주소검색)
   try {
     const d = await fetch('https://dapi.kakao.com/v2/local/search/address.json?size=1&query=' + encodeURIComponent($('q').value),
-      { headers:{ Authorization:'KakaoAK 665c3a3b10292afb05411a6cd25599da' } }).then(r => r.json());
+      { headers:{ Authorization:'KakaoAK ' + ((window.BOOKEYS && BOOKEYS.get('kakao')) || '665c3a3b10292afb05411a6cd25599da') } }).then(r => r.json());
     const doc = d.documents?.[0];
     if (doc) map.setView([+doc.y, +doc.x], 15);
   } catch (_) {}

@@ -10,6 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Booland 개발">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='bg' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%231a56db'/%3E%3Cstop offset='1' stop-color='%231e3a8a'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='13' fill='url(%23bg)'/%3E%3Cpolygon points='32,11 5,34 15,34 15,54 49,54 49,34 59,34' fill='white'/%3E%3Crect x='26' y='39' width='12' height='15' rx='2' fill='%231e40af'/%3E%3Crect x='16' y='36' width='8' height='8' rx='1.5' fill='%2393c5fd'/%3E%3Crect x='40' y='36' width='8' height='8' rx='1.5' fill='%2393c5fd'/%3E%3Cpolyline points='10,58 20,51 30,54 42,46 54,40' stroke='%23fbbf24' stroke-width='2.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='38' fill='%231a56db'/%3E%3Cpolygon points='90,28 12,94 38,94 38,152 142,152 142,94 168,94' fill='white'/%3E%3Crect x='72' y='108' width='36' height='44' rx='4' fill='%231e40af'/%3E%3Crect x='42' y='100' width='26' height='22' rx='4' fill='%2393c5fd'/%3E%3Crect x='112' y='100' width='26' height='22' rx='4' fill='%2393c5fd'/%3E%3Cpolyline points='25,164 52,146 82,154 116,134 155,118' stroke='%23fbbf24' stroke-width='7' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script src="keys.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.0/package/dist/xlsx.full.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
@@ -581,6 +582,7 @@
   <div class="tab" onclick="showTab('reco')">📝 추천물건 글</div>
   <div class="tab" onclick="showTab('myeongdo')">🔨 명도 협상</div>
   <div class="tab" onclick="showTab('tax')">📖 세율 참고표</div>
+  <div class="tab" onclick="showTab('settings')">⚙ 설정 <span id="ksTabDot" style="display:none;width:8px;height:8px;border-radius:50%;background:#ef4444;margin-left:3px;vertical-align:middle"></span></div>
 </div>
 
 <!-- ═══════════════ TAB 1: 수익률 분석 ═══════════════ -->
@@ -1238,7 +1240,7 @@
     <iframe
       id="gongmaeFrame"
       src="about:blank"
-      data-src="gongmae.html?v=16"
+      data-src="gongmae.html?v=17"
       style="width:100%;height:100%;border:none;display:block;"
       title="공매 물건"
     ></iframe>
@@ -1255,7 +1257,7 @@
     <iframe
       id="gyeongmaeFrame"
       src="about:blank"
-      data-src="gyeongmae.html?v=15"
+      data-src="gyeongmae.html?v=16"
       style="width:100%;height:100%;border:none;display:block;"
       title="경매 물건"
     ></iframe>
@@ -1291,7 +1293,7 @@
     <iframe
       id="recoFrame"
       src="about:blank"
-      data-src="recommend.html?v=26"
+      data-src="recommend.html?v=27"
       style="width:100%;height:100%;border:none;display:block;"
       allow="clipboard-write; clipboard-read"
       title="추천물건 글 만들기"
@@ -1463,7 +1465,7 @@
   </div>
 </div>
 <script type="text/plain" id="gongsigaScriptSrc">
-const KAKAO_KEY = '665c3a3b10292afb05411a6cd25599da';
+// 카카오·브이월드 키는 ⚙ 설정 탭(keys.js)에서 관리
 
 let gItems = [];   // 현재 조회된 기준시가 목록
 let gGDItems = []; // 공동주택 목록
@@ -1471,7 +1473,7 @@ let gGeo = null;   // 현재 조회된 건물 주소 정보
 let _lastData = null; // 마지막 조회 결과 (개별주택가격 허그한도 연동용)
 
 // ── 카카오 API ────────────────────────────────────────────────
-const KAKAO_HDR = { Authorization: `KakaoAK ${KAKAO_KEY}` };
+const KAKAO_HDR = { get Authorization() { return `KakaoAK ${BOOKEYS.get('kakao')}`; } };
 
 async function kakaoKeyword(q) {
   const url = `https://dapi.kakao.com/v2/local/search/keyword.json?query=${encodeURIComponent(q)}&size=15`;
@@ -1508,8 +1510,7 @@ const GS_BUSAN_SIDO = '26';     // 법정동코드 앞 2자리 26 = 부산
 const GS_MAX_PAGES  = 40;       // 1페이지 1,000세대 → 최대 4만 세대까지
 
 function _gsVworldKey() {
-  try { const k = localStorage.getItem('vworldApiKey'); return (k && !/^68E62C9C-/.test(k)) ? k : GS_VWORLD_DEFAULT_KEY; }
-  catch (_) { return GS_VWORLD_DEFAULT_KEY; }
+  return BOOKEYS.get('vworld') || GS_VWORLD_DEFAULT_KEY;
 }
 
 function _gsJsonp(url, timeoutMs = 15000) {
@@ -2524,6 +2525,74 @@ function showError(msg) {
       <div id="investMainList"></div>
     </div>
   </div>
+</div>
+
+<!-- ═══════════════ TAB: ⚙ 설정 (인증키 한곳 관리) ═══════════════ -->
+<div id="tab-settings" class="page">
+<style>
+  .ks-wrap{max-width:980px;margin:0 auto;display:grid;gap:14px}
+  .ks-top{background:#fff;border:1px solid var(--border);border-radius:12px;padding:16px 18px}
+  .ks-top h2{font-size:17px;margin:0 0 4px;color:#1a2a4a}
+  .ks-top p{font-size:13px;color:#64748b;margin:0;line-height:1.6}
+  .ks-alert{margin-top:10px;font-size:13px;line-height:1.6}
+  .ks-alert div{padding:8px 12px;border-radius:8px;margin-top:6px}
+  .ks-sync{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px dashed #e2e8f0;font-size:13px;color:#334155}
+  .ks-card{background:#fff;border:1px solid var(--border);border-radius:12px;overflow:hidden}
+  .ks-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 16px;background:#f8fafc;border-bottom:1px solid var(--border)}
+  .ks-head b{font-size:15px;color:#1a2a4a}
+  .ks-pill{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 9px}
+  .ks-ok{background:#dcfce7;color:#15803d}.ks-def{background:#e0e7ff;color:#3730a3}.ks-no{background:#fee2e2;color:#b91c1c}.ks-warn{background:#fef3c7;color:#b45309}
+  .ks-body{padding:12px 16px;display:grid;gap:10px}
+  .ks-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .ks-in{flex:1;min-width:220px;padding:9px 11px;border:1px solid #cbd5e1;border-radius:8px;font-size:13.5px;font-family:ui-monospace,Consolas,monospace;-webkit-text-security:disc}
+  .ks-in.show{-webkit-text-security:none}
+  .ks-btn{padding:8px 12px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;font-size:13px;cursor:pointer;font-family:inherit;white-space:nowrap}
+  .ks-btn.pri{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
+  .ks-res{font-size:13px}
+  .ks-uses{display:flex;gap:5px;flex-wrap:wrap;font-size:12px}
+  .ks-uses span{background:#f1f5f9;color:#475569;border-radius:6px;padding:2px 8px}
+  .ks-exp{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;color:#475569}
+  .ks-exp input{width:auto !important;flex:none !important;padding:6px 8px !important;border:1px solid #cbd5e1 !important;border-radius:7px !important;font-family:inherit;background:#fff !important;margin:0 !important}
+  .ks-in{width:auto !important;margin:0 !important;background:#fff !important}
+  .ks-res:empty{display:none}
+  .ks-guide summary{cursor:pointer;font-size:13px;font-weight:700;color:#1d4ed8}
+  .ks-guide ol{margin:8px 0 0 18px;padding:0;font-size:13px;line-height:1.75;color:#334155}
+  .ks-guide a{color:#1d4ed8}
+  .ks-guide code{background:#f1f5f9;border-radius:4px;padding:0 4px}
+  .ks-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .ks-grid label{font-size:12px;color:#64748b;display:block;margin-bottom:3px}
+  .ks-grid input{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13.5px;font-family:inherit}
+  @media (max-width:640px){.ks-grid{grid-template-columns:1fr}}
+</style>
+<div class="ks-wrap">
+  <div class="ks-top">
+    <h2>⚙ 인증키·API 키 한곳 관리</h2>
+    <p>여기에 한 번 넣으면 경매·공매 지도, 실거래가 조회, 공시가, 추천물건 글 등 <b>같은 키를 쓰는 모든 탭에 함께 들어갑니다.</b> 각 탭 안에 따로 있던 키 입력칸도 그대로 쓸 수 있고, 어디서 바꾸든 여기와 같아집니다.</p>
+    <div class="ks-alert" id="ksAlert"></div>
+    <div class="ks-sync">
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="ksSync" onchange="ksToggleSync(this.checked)"> <b>다른 PC와 동기화</b></label>
+      <span id="ksSyncMsg" style="color:#64748b">로그인한 계정에 키를 저장해 두고, 사무실 PC 등 다른 곳에서 로그인하면 자동으로 채웁니다.</span>
+    </div>
+  </div>
+  <div id="ksCards" style="display:grid;gap:14px"></div>
+  <div class="ks-card">
+    <div class="ks-head"><b>📝 추천물건 글 설정</b></div>
+    <div class="ks-body">
+      <div class="ks-grid">
+        <div><label>AI 모델</label><input id="ksAiModel" placeholder="claude-sonnet-5-5" autocomplete="off"></div>
+        <div><label>글쓴이 이름 (글 하단 표시)</label><input id="ksAuthor" placeholder="껀후TV" autocomplete="off"></div>
+        <div><label>PC 수집기 주소</label><input id="ksSrv" placeholder="http://localhost:8765" autocomplete="off"></div>
+      </div>
+      <div class="ks-row"><button class="ks-btn pri" onclick="ksSaveEtc()">저장</button><span class="ks-res" id="ksEtcRes"></span></div>
+    </div>
+  </div>
+  <div class="ks-card">
+    <div class="ks-head"><b>💻 내 PC 경매 수집기의 GitHub 토큰</b><span class="ks-pill ks-def">PC에 따로 저장</span></div>
+    <div class="ks-body" style="font-size:13px;color:#334155;line-height:1.7">
+      경매 수집기는 사이트가 아니라 내 PC(<code>booland-gyeongmae</code> 폴더의 <code>설정.json</code>)에 토큰을 저장합니다. 토큰을 바꾸거나 만료되면 그 폴더의 <b>토큰바꾸기.bat</b>을 실행해서 새 토큰을 붙여 넣으세요. 위의 GitHub 토큰과 같은 토큰을 써도 됩니다.
+    </div>
+  </div>
+</div>
 </div>
 
 <!-- ═══════════════ TAB 4: 세율 참고표 ═══════════════ -->
@@ -3547,7 +3616,7 @@ function selectAddrByIdx(i) {
       if (units && units.length) {
         _renderDongHoDropdowns(units);
       } else {
-        const hasDataGoKey = !!localStorage.getItem('dataGoApiKey');
+        const hasDataGoKey = !!BOOKEYS.get('datago');
         const msg = hasDataGoKey
           ? '목록 조회 실패 — 동·호수를 직접 입력하세요'
           : '⚠️ 공공데이터 API 키 미설정 — 공시가격 버튼 옆 설정에서 입력하면 자동 선택 가능';
@@ -3611,7 +3680,7 @@ async function confirmAddrSelection() {
   window._selectedPnu = null;
   if (it.x && it.y) {
     try {
-      const kakaoKey = localStorage.getItem('kakaoApiKey') || '';
+      const kakaoKey = BOOKEYS.get('kakao');
       if (kakaoKey) {
         const res = await fetch(
           `https://dapi.kakao.com/v2/local/geo/coord2address.json?x=${it.x}&y=${it.y}&input_coord=WGS84`,
@@ -3644,7 +3713,7 @@ async function doAddrSearch() {
 
   box.innerHTML = '<div style="padding:20px;text-align:center;color:#6b7280;font-size:12px">🔍 검색 중...</div>';
 
-  const kakaoKey = localStorage.getItem('kakaoApiKey') || '';
+  const kakaoKey = BOOKEYS.get('kakao');
   if (!kakaoKey) {
     box.innerHTML = '<div style="padding:16px;font-size:12px;color:#dc2626">❌ 카카오 REST API 키가 없습니다.<br>수익률분석 탭 → 🏛 공시가격 → 🔑 키 설정에서 입력해주세요.</div>';
     return;
@@ -3705,16 +3774,15 @@ async function doAddrSearch() {
 // ── 공시가격·시가표준액 조회 ──────────────────────────────
 (function () {
   /* 키 관리 — 카카오 REST API 키 + vworld 인증키 + 공공데이터포털 키 */
-  function _getKakaoKey()   { return localStorage.getItem('kakaoApiKey')   || ''; }
-  function _getVworldKey()  { return localStorage.getItem('vworldApiKey')  || ''; }
+  function _getKakaoKey()   { return BOOKEYS.get('kakao'); }
+  function _getVworldKey()  { return BOOKEYS.get('vworld'); }
   // re_api_key = index260606.html 공유 키, dataGoApiKey = index.html 전용 키
-  function _getDataGoKey()  { return localStorage.getItem('dataGoApiKey') || localStorage.getItem('re_api_key') || ''; }
-  window._setKakaoKey  = k => localStorage.setItem('kakaoApiKey',  k);
-  window._setVworldKey = k => localStorage.setItem('vworldApiKey', k);
-  window._setDataGoKey = k => localStorage.setItem('dataGoApiKey', k);
+  function _getDataGoKey()  { return BOOKEYS.get('datago'); }
+  window._setKakaoKey  = k => BOOKEYS.set('kakao',  k);
+  window._setVworldKey = k => BOOKEYS.set('vworld', k);
+  window._setDataGoKey = k => BOOKEYS.set('datago', k);
 
   /* 최초 실행 시 vworld 기본 키 자동 설정 */
-  if (!_getVworldKey() || /^68E62C9C-/.test(_getVworldKey())) window._setVworldKey('6B1FB0CA-A5B8-434F-AFD2-709AFD6ACA02');
 
   /* 카카오 Local API 주소 검색 → {pnu, bjdongCode, bldNm, roadAddr, jibunAddr} */
   async function _kakaoSearch(addr) {
@@ -4066,7 +4134,7 @@ async function doAddrSearch() {
     const bun       = pnu.slice(11, 15);
     const ji        = pnu.slice(15, 19);
     const base = `https://apis.data.go.kr/1613000/BldRgstHubService/getBrExposPubuseAreaInfo` +
-      `?serviceKey=${dataGoKey}` +
+      `?serviceKey=${encodeURIComponent(dataGoKey)}` +
       `&sigunguCd=${sigunguCd}&bjdongCd=${bjdongCd}` +
       `&platGbCd=${platGbCd}&bun=${bun}&ji=${ji}` +
       `&numOfRows=1000&pageNo=1`;
@@ -4807,6 +4875,7 @@ function showTab(name, tabEl) {
   if (name === 'fav') renderFavTab();
   if (name === 'calendar') renderCalendarList();
   if (name === 'invest') renderInvestTab();
+  if (name === 'settings') renderSettingsTab();
   if (name === 'price') {
     const frame = document.getElementById('priceFrame');
     if (frame && frame.src === 'about:blank') {
@@ -4941,6 +5010,7 @@ if (FB_READY) {
       loadOrderFromCloud();       // 로그인 시 저장 순서 클라우드에서 불러오기
       loadInvestFoldersFromCloud(); // 로그인 시 실투자 폴더 클라우드에서 불러오기
       booFav.syncFromCloud();       // 로그인 시 관심물건 클라우드와 합치기
+      if (typeof ksPullCloud === 'function') ksPullCloud();   // 로그인 시 인증키 동기화 (켜 둔 경우)
       if (document.getElementById('tab-saves').classList.contains('active')) renderSavesList();
       if (document.getElementById('tab-invest').classList.contains('active')) renderInvestTab();
     }
@@ -6614,5 +6684,214 @@ if (!FB_READY) $('authLoggedOut').style.display = 'none';
 
 
 
+</script>
+<script>
+/* ═══════════════ ⚙ 설정 탭: 인증키 한곳 관리 (keys.js의 BOOKEYS 사용) ═══════════════ */
+const KS_INFO = {
+  datago: {
+    title: '공공데이터포털 인증키', site: 'data.go.kr', life: '개발계정 2년 · 연장 신청 가능',
+    uses: ['실거래가 조회', '경매·공매 실거래가 패널', '추천물건 글 실거래가', '공시가 · 건축물대장 동·호'],
+    guide: `<li><a href="https://www.data.go.kr" target="_blank" rel="noopener">data.go.kr</a> 로그인</li>
+      <li>검색창에서 아래 API를 하나씩 찾아 <b>「활용신청」</b> (대부분 바로 승인됩니다)<br>
+        <span style="color:#64748b">국토교통부 아파트 매매·전월세 / 연립다세대 매매·전월세 / 단독다가구 매매·전월세 / 오피스텔 매매·전월세 / 상업업무용 부동산 매매 실거래가 자료, 국토교통부 건축HUB 건축물대장정보 서비스</span></li>
+      <li>마이페이지 → 데이터활용 → Open API → 활용신청 현황 → 아무 API나 눌러 <b>일반 인증키</b>를 복사해 위 칸에 붙여 넣기 (인증키는 계정에 하나라 모든 API에 같은 키)</li>
+      <li><b>연장</b>: 만료 전에 같은 화면(활용신청 현황)에서 API마다 <b>「연장신청」</b> — 키는 그대로라 여기서 바꿀 것 없음</li>`,
+  },
+  kakao: {
+    title: '카카오 REST API 키', site: 'developers.kakao.com', life: '만료 없음',
+    uses: ['공시가 · 주소·건물 검색', '경매·공매 주소 → 좌표', '실거래가 조회 주소 검색'],
+    guide: `<li><a href="https://developers.kakao.com" target="_blank" rel="noopener">developers.kakao.com</a> 로그인 → <b>내 애플리케이션</b> → 애플리케이션 추가 (이름: 부랜드 계산기)</li>
+      <li>앱 설정 → <b>앱 키</b> → <b>REST API 키</b> 복사 → 위 칸에 붙여 넣기</li>
+      <li>제품 설정 → <b>카카오맵</b> → 사용 설정을 <b>ON</b> (꺼져 있으면 주소 검색이 막힙니다)</li>
+      <li>비워 두면 사이트에 들어 있는 기본 키를 씁니다</li>`,
+  },
+  vworld: {
+    title: '브이월드 인증키', site: 'vworld.kr', life: '개발키 6개월 · 기간연장 가능',
+    uses: ['공시가격·공시지가·개별주택가격', '경매·공매 지도 배경·위성사진'],
+    guide: `<li><a href="https://www.vworld.kr" target="_blank" rel="noopener">vworld.kr</a> 로그인 → 오픈API → <b>인증키 발급</b></li>
+      <li>활용API: <b>WMTS/TMS API</b>, <b>국가중점 API</b> 체크 · 사용기관: 민간</li>
+      <li>서비스 URL: <code>https://ggamdy0203.github.io</code> (뒤에 /booland-calculator 붙이지 않기)</li>
+      <li><b>연장</b>: 마이포털 → 나의 오픈API → 인증키관리 → 해당 키 <b>「기간연장」</b> — 키는 그대로라 여기서 바꿀 것 없음. 만료되면 공시가가 「정보 없음」으로 나옵니다</li>`,
+  },
+  claude: {
+    title: 'Claude 인증키', site: 'console.anthropic.com', life: '만료 없음 (사용량만큼 요금)',
+    uses: ['추천물건 글 · 캡처 자동 정리 + 해설 초안'],
+    guide: `<li><a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a> 로그인 → Settings → <b>Billing</b>에서 크레딧 충전 (충전해야 키가 동작)</li>
+      <li><b>API Keys</b> → Create Key → 이름: 부랜드 → 만들어진 키(sk-ant-…) 복사 → 위 칸에 붙여 넣기</li>
+      <li>키는 만들 때 한 번만 보입니다. 잃어버리면 새로 만들고 예전 키는 삭제하세요</li>`,
+  },
+  github: {
+    title: 'GitHub 토큰', site: 'github.com', life: '만들 때 고른 기간',
+    uses: ['추천물건 글 · 직접 올린 사진을 카페 글에 자동으로 넣기'],
+    guide: `<li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token</a></li>
+      <li>Expiration: 원하는 기간 (예: 1년) · Repository access: <b>Only select repositories</b> → <code>booland-calculator-dev</code></li>
+      <li>Permissions → Repository permissions → <b>Contents: Read and write</b> → Generate token → 복사해서 위 칸에 붙여 넣기</li>
+      <li><b>연장</b>: 만료되면 같은 화면에서 토큰 「Regenerate」 후 새 값을 여기에 다시 붙여 넣기</li>`,
+  },
+};
+
+function ksEsc(s){ return String(s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function ksDays(exp){ if(!exp) return null; const t=new Date(exp+'T00:00:00'), n=new Date(); n.setHours(0,0,0,0); return Math.round((t-n)/864e5); }
+function ksExpOf(id){
+  const m = BOOKEYS.meta()[id] || {};
+  if (m.exp) return m.exp;
+  if (id==='vworld' && !BOOKEYS.own('vworld')) return '2027-06-06';   // 사이트 기본 키 만료일
+  return '';
+}
+function ksStatus(id){
+  const own = BOOKEYS.own(id), d = BOOKEYS.DEFS.find(x=>x.id===id);
+  const dd = ksDays(ksExpOf(id));
+  if (dd!=null && dd<0) return ['ks-no','만료됨'];
+  if (dd!=null && dd<=30) return ['ks-warn',`만료 ${dd}일 전`];
+  if (own) return ['ks-ok','저장됨'];
+  if (d.def) return ['ks-def','기본 키 사용 중'];
+  return ['ks-no','없음'];
+}
+function ksMask(v){ return v ? v.slice(0,6)+'…'+v.slice(-4) : ''; }
+
+function renderSettingsTab(){
+  const box = document.getElementById('ksCards'); if (!box) return;
+  box.innerHTML = BOOKEYS.DEFS.map(d => {
+    const I = KS_INFO[d.id], own = BOOKEYS.own(d.id), [cls, txt] = ksStatus(d.id), exp = ksExpOf(d.id), dd = ksDays(exp);
+    return `<div class="ks-card" id="ks-${d.id}">
+      <div class="ks-head"><b>${I.title}</b><span class="ks-pill ${cls}">${txt}</span><span style="font-size:12px;color:#64748b">${I.site} · ${I.life}</span>
+        ${own?`<span style="margin-left:auto;font-size:12px;color:#94a3b8;font-family:ui-monospace,Consolas,monospace">${ksEsc(ksMask(own))}</span>`:''}</div>
+      <div class="ks-body">
+        <div class="ks-row">
+          <input class="ks-in" id="ksIn-${d.id}" type="text" autocomplete="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore
+            placeholder="${own?'바꿀 때만 새 키를 붙여 넣으세요':(d.def?'비워 두면 기본 키 사용 · 내 키가 있으면 붙여 넣기':'여기에 붙여 넣기')}">
+          <button class="ks-btn" onclick="ksPaste('${d.id}')">📋 붙여넣기</button>
+          <button class="ks-btn pri" onclick="ksSave('${d.id}')">저장</button>
+          <button class="ks-btn" onclick="ksTest('${d.id}')">🔌 연결 확인</button>
+          ${own?`<button class="ks-btn" onclick="ksClear('${d.id}')" title="이 브라우저에서 지우기">지우기</button>`:''}
+        </div>
+        <div class="ks-res" id="ksRes-${d.id}"></div>
+        <div class="ks-exp">만료일 <input type="date" value="${exp}" onchange="ksSetExp('${d.id}',this.value)">
+          ${dd==null?'<span style="color:#94a3b8">모르면 비워 두세요 — 넣어 두면 30일 전부터 위에 알려 드립니다</span>':dd<0?`<b style="color:#b91c1c">${-dd}일 지남</b>`:`<span style="color:${dd<=30?'#b45309':'#15803d'}">D-${dd}</span>`}</div>
+        <div class="ks-uses"><b style="color:#475569;font-size:12px">쓰는 곳</b>${I.uses.map(u=>`<span>${u}</span>`).join('')}</div>
+        <details class="ks-guide"><summary>발급 · 연장 방법</summary><ol>${I.guide}</ol></details>
+      </div></div>`;
+  }).join('');
+  // 경고 모음
+  const warn = BOOKEYS.DEFS.map(d => ({d, dd: ksDays(ksExpOf(d.id))})).filter(x => x.dd!=null && x.dd<=30);
+  document.getElementById('ksAlert').innerHTML = warn.map(({d,dd}) =>
+    `<div style="background:${dd<0?'#fee2e2':'#fef3c7'};color:${dd<0?'#991b1b':'#92400e'}">⚠ <b>${KS_INFO[d.id].title}</b> ${dd<0?'만료됨':`만료 ${dd}일 전 (${ksExpOf(d.id)})`} — 아래 「발급 · 연장 방법」을 보고 연장해 주세요.</div>`).join('');
+  document.getElementById('ksAiModel').value = localStorage.getItem('bl_ai_model') || '';
+  document.getElementById('ksAuthor').value  = localStorage.getItem('bl_author') || '';
+  document.getElementById('ksSrv').value     = localStorage.getItem('bl_srv') || '';
+  document.getElementById('ksSync').checked  = BOOKEYS.syncOn();
+  ksSyncNote();
+  ksBadge();
+}
+// 탭 이름 옆 경고 점
+function ksBadge(){
+  const n = BOOKEYS.DEFS.filter(d => { const dd = ksDays(ksExpOf(d.id)); return dd!=null && dd<=30; }).length;
+  const b = document.getElementById('ksTabDot'); if (b) b.style.display = n ? 'inline-block' : 'none';
+}
+async function ksPaste(id){
+  try { const t = await navigator.clipboard.readText(); document.getElementById('ksIn-'+id).value = t.trim(); ksMsg(id,'', '붙여 넣었습니다. 「저장」을 눌러 주세요.'); }
+  catch(_) { ksMsg(id,'err','클립보드를 읽지 못했습니다. 칸을 누르고 Ctrl+V 해 주세요.'); }
+}
+function ksMsg(id, kind, t){ const el=document.getElementById('ksRes-'+id); if(el) el.innerHTML = t ? `<span style="color:${kind==='ok'?'#15803d':kind==='err'?'#b91c1c':'#475569'}">${t}</span>` : ''; }
+async function ksSave(id){
+  const v = document.getElementById('ksIn-'+id).value.trim();
+  if (!v) return ksMsg(id,'err','새 키를 칸에 넣은 다음 저장해 주세요.');
+  if (id==='github' && /@/.test(v)) return ksMsg(id,'err','이메일이 들어갔습니다 (브라우저 자동완성). 토큰을 다시 붙여 넣어 주세요.');
+  BOOKEYS.set(id, v);
+  renderSettingsTab();
+  ksMsg(id,'', '저장했습니다. 연결을 확인하는 중…');
+  ksTest(id);
+}
+function ksClear(id){
+  if (!confirm(`${KS_INFO[id].title}를 이 브라우저에서 지울까요?`)) return;
+  BOOKEYS.set(id, ''); renderSettingsTab(); ksMsg(id,'', '지웠습니다.');
+}
+function ksSetExp(id, v){ BOOKEYS.setExp(id, v); renderSettingsTab(); }
+function ksSaveEtc(){
+  [['ksAiModel','bl_ai_model'],['ksAuthor','bl_author'],['ksSrv','bl_srv']].forEach(([i,k]) => { const v=document.getElementById(i).value.trim(); try{ v?localStorage.setItem(k,v):localStorage.removeItem(k);}catch(_){} });
+  BOOKEYS.pushCloud && BOOKEYS.pushCloud();
+  document.getElementById('ksEtcRes').innerHTML = '<span style="color:#15803d">저장했습니다.</span>';
+}
+
+/* 연결 확인 — 키마다 가장 가벼운 요청 한 번 */
+async function ksTest(id){
+  const key = BOOKEYS.get(id);
+  if (!key) return ksMsg(id,'err','키가 없습니다.');
+  ksMsg(id,'','확인 중…');
+  try {
+    if (id==='datago') {
+      const d=new Date(); d.setMonth(d.getMonth()-1);
+      const qs=new URLSearchParams({serviceKey:key,LAWD_CD:'11110',DEAL_YMD:`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}`,pageNo:1,numOfRows:1,_type:'json'});
+      const r=await fetch(`https://apis.data.go.kr/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade?${qs}`); const t=await r.text();
+      let ok=false; try{ ok=!!JSON.parse(t)?.response?.body; }catch(_){}
+      if (ok) return ksMsg(id,'ok','✓ 정상 — 아파트 실거래가를 받아왔습니다.');
+      if (/SERVICE_KEY|SERVICE KEY|등록되지|인증/.test(t)) return ksMsg(id,'err','✗ 키가 틀렸거나 「아파트 매매 실거래가」 활용신청이 안 돼 있습니다 (승인 직후엔 1시간쯤 걸릴 수 있음).');
+      if (/EXPIRED|만료|기간/.test(t)) return ksMsg(id,'err','✗ 활용기간이 끝났습니다 — 연장신청 해 주세요.');
+      return ksMsg(id,'err','✗ 응답 이상: '+ksEsc(t.slice(0,120)));
+    }
+    if (id==='kakao') {
+      const r=await fetch('https://dapi.kakao.com/v2/local/search/keyword.json?query='+encodeURIComponent('서울역')+'&size=1',{headers:{Authorization:'KakaoAK '+key}});
+      if (r.ok) return ksMsg(id,'ok','✓ 정상 — 주소 검색이 됩니다.');
+      const t=await r.text(); return ksMsg(id,'err',`✗ 실패 (${r.status}) ${/disabled|OPEN_MAP_AND_LOCAL/i.test(t)?'— 카카오맵 사용 설정을 ON 해 주세요':'— 키를 확인해 주세요'}`);
+    }
+    if (id==='vworld') {
+      const ok = await new Promise(res => {
+        const cb='_ksvw'+Date.now(), s=document.createElement('script'), done=v=>{ clearTimeout(tm); try{delete window[cb]}catch(_){}; s.remove(); res(v); };
+        const tm=setTimeout(()=>done(null),12000);
+        window[cb]=d=>done(d); s.onerror=()=>done(false);
+        s.src=`https://api.vworld.kr/ned/data/getIndvdLandPriceAttr?pnu=1111010100100010000&stdrYear=${new Date().getFullYear()-1}&format=json&numOfRows=1&pageNo=1&key=${encodeURIComponent(key)}&domain=${encodeURIComponent('https://ggamdy0203.github.io')}&callback=${cb}`;
+        document.head.appendChild(s);
+      });
+      if (ok && !ok.error) return ksMsg(id,'ok','✓ 정상 — 공시지가를 받아왔습니다. (지도 배경도 같은 키를 씁니다)');
+      if (ok===null) return ksMsg(id,'err','✗ 응답이 없습니다. 잠시 후 다시 확인해 주세요.');
+      return ksMsg(id,'err','✗ 실패 — 인증키가 만료됐거나, 서비스 URL이 https://ggamdy0203.github.io 가 아니거나, 「국가중점 API」가 체크되지 않았습니다.');
+    }
+    if (id==='claude') {
+      const r=await fetch('https://api.anthropic.com/v1/models?limit=1',{headers:{'x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'}});
+      if (r.ok) return ksMsg(id,'ok','✓ 정상 — Claude에 연결됩니다.');
+      return ksMsg(id,'err',`✗ 실패 (${r.status}) ${r.status===401?'— 키가 틀렸거나 삭제된 키입니다':'— 콘솔에서 키·결제 상태를 확인해 주세요'}`);
+    }
+    if (id==='github') {
+      const r=await fetch('https://api.github.com/repos/ggamdy0203/booland-calculator-dev',{headers:{Authorization:'Bearer '+key,Accept:'application/vnd.github+json'}});
+      const exp=r.headers.get('github-authentication-token-expiration');
+      if (exp) { const e=exp.slice(0,10); if (e && ksExpOf('github')!==e) { BOOKEYS.setExp('github', e); renderSettingsTab(); } }
+      if (!r.ok) return ksMsg(id,'err',`✗ 실패 (${r.status}) ${r.status===401?'— 토큰이 틀렸거나 만료됐습니다':'— booland-calculator-dev 저장소 접근 권한을 확인해 주세요'}`);
+      const j=await r.json();
+      if (!j.permissions?.push) return ksMsg(id,'err','✗ 읽기만 됩니다 — 토큰 권한에서 Contents: Read and write 로 바꿔 주세요.');
+      return ksMsg(id,'ok','✓ 정상 — 사진을 올릴 수 있습니다.'+(exp?` (만료 ${exp.slice(0,10)})`:''));
+    }
+  } catch(e) { ksMsg(id,'err','✗ 연결 실패: '+ksEsc(e.message)); }
+}
+
+/* 다른 PC와 동기화 — Firestore users/{uid}/settings/keys */
+let _ksPushT=null;
+function ksCloudDoc(){ return (typeof db!=='undefined' && db && currentUser) ? db.collection('users').doc(currentUser.uid).collection('settings').doc('keys') : null; }
+BOOKEYS.pushCloud = function(){
+  if (!BOOKEYS.syncOn()) return;
+  clearTimeout(_ksPushT);
+  _ksPushT = setTimeout(async () => { const ref=ksCloudDoc(); if(!ref) return;
+    try { await ref.set({ data: BOOKEYS.bundle(), updatedAt: Date.now() }); } catch(e){ console.warn('[설정 동기화] 저장 실패', e); } }, 800);
+};
+async function ksPullCloud(){
+  const ref=ksCloudDoc(); if(!ref || !BOOKEYS.syncOn()) return;
+  try { const s=await ref.get(); if (s.exists) BOOKEYS.applyBundle(s.data().data); BOOKEYS.pushCloud(); }
+  catch(e){ console.warn('[설정 동기화] 불러오기 실패', e); }
+  if (document.getElementById('tab-settings')?.classList.contains('active')) renderSettingsTab(); else ksBadge();
+}
+function ksToggleSync(on){
+  if (on && !(typeof currentUser!=='undefined' && currentUser)) { alert('먼저 로그인해 주세요. 로그인한 계정에 키를 저장합니다.'); document.getElementById('ksSync').checked=false; return; }
+  BOOKEYS.setSync(on);
+  if (on) ksPullCloud();
+  else { const ref=ksCloudDoc(); if (ref && confirm('계정에 저장해 둔 키도 지울까요? (이 PC의 키는 그대로 남습니다)')) ref.delete().catch(()=>{}); }
+  ksSyncNote();
+}
+function ksSyncNote(){
+  const el=document.getElementById('ksSyncMsg'); if(!el) return;
+  const logged = typeof currentUser!=='undefined' && currentUser;
+  el.textContent = BOOKEYS.syncOn()
+    ? (logged ? '켜짐 — 이 계정으로 로그인한 PC끼리 키가 같아집니다. 다른 PC에서도 이 칸을 한 번 켜 주세요.' : '켜짐 — 로그인하면 계정에서 키를 불러옵니다.')
+    : '로그인한 계정에 키를 저장해 두고, 사무실 PC 등 다른 곳에서 로그인하면 자동으로 채웁니다.';
+}
+setTimeout(ksBadge, 0);
 </script>
 </body></html>
