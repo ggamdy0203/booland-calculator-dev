@@ -1238,7 +1238,7 @@
     <iframe
       id="gongmaeFrame"
       src="about:blank"
-      data-src="gongmae.html?v=15"
+      data-src="gongmae.html?v=16"
       style="width:100%;height:100%;border:none;display:block;"
       title="공매 물건"
     ></iframe>
@@ -1255,7 +1255,7 @@
     <iframe
       id="gyeongmaeFrame"
       src="about:blank"
-      data-src="gyeongmae.html?v=14"
+      data-src="gyeongmae.html?v=15"
       style="width:100%;height:100%;border:none;display:block;"
       title="경매 물건"
     ></iframe>
@@ -1502,13 +1502,13 @@ async function kakaoAddress(addr) {
 //  · 개별주택가격(단독·다가구)            : getIndvdHousingPriceAttr
 //  · 개별공시지가                         : getIndvdLandPriceAttr
 //  vworld는 CORS를 막지만 JSONP(callback)는 허용하므로 브라우저에서 직접 호출 가능
-const GS_VWORLD_DEFAULT_KEY = '68E62C9C-9CDD-3A7A-AC25-4574AA4AA17F';
+const GS_VWORLD_DEFAULT_KEY = '6B1FB0CA-A5B8-434F-AFD2-709AFD6ACA02';
 const GS_VWORLD_DOMAIN = 'https://ggamdy0203.github.io';
 const GS_BUSAN_SIDO = '26';     // 법정동코드 앞 2자리 26 = 부산
 const GS_MAX_PAGES  = 40;       // 1페이지 1,000세대 → 최대 4만 세대까지
 
 function _gsVworldKey() {
-  try { return localStorage.getItem('vworldApiKey') || GS_VWORLD_DEFAULT_KEY; }
+  try { const k = localStorage.getItem('vworldApiKey'); return (k && !/^68E62C9C-/.test(k)) ? k : GS_VWORLD_DEFAULT_KEY; }
   catch (_) { return GS_VWORLD_DEFAULT_KEY; }
 }
 
@@ -3714,7 +3714,7 @@ async function doAddrSearch() {
   window._setDataGoKey = k => localStorage.setItem('dataGoApiKey', k);
 
   /* 최초 실행 시 vworld 기본 키 자동 설정 */
-  if (!_getVworldKey()) window._setVworldKey('68E62C9C-9CDD-3A7A-AC25-4574AA4AA17F');
+  if (!_getVworldKey() || /^68E62C9C-/.test(_getVworldKey())) window._setVworldKey('6B1FB0CA-A5B8-434F-AFD2-709AFD6ACA02');
 
   /* 카카오 Local API 주소 검색 → {pnu, bjdongCode, bldNm, roadAddr, jibunAddr} */
   async function _kakaoSearch(addr) {
