@@ -261,6 +261,9 @@
         <div><label>낙찰 후 주택 수</label><select data-k="houseCount"><option value="1">1주택</option><option value="2">2주택</option><option value="3">3주택 이상</option></select></div>
         <div><label>대출: 낙찰가의 (%)</label><input data-k="loanBidPct"></div>
         <div><label>대출: 감정가의 (%)</label><input data-k="loanAprPct"></div>
+        <div><label>방공제 (최우선변제금 차감)</label><select data-k="roomDeduct"><option value="auto">자동 — 지역별 현재 기준</option><option value="none">없음 — MCI·MCG 가입</option><option value="manual">직접 입력</option></select></div>
+        <div><label>방 수 <span style="color:var(--muted)">(아파트·빌라는 보통 1)</span></label><input data-k="roomCount" placeholder="1"></div>
+        <div><label>방공제 직접 입력 (원)</label><input data-k="roomDeductAmt" data-money placeholder="직접 입력일 때"></div>
         <div><label>대출 금리 (%)</label><input data-k="rate"></div>
         <div><label>수리비 (원)</label><input data-k="repair" data-money></div>
         <div><label>명도비 (원)</label><input data-k="evict" data-money></div>
@@ -268,7 +271,7 @@
         <div><label>보유 기간 (개월)</label><input data-k="holdMonths"></div>
       </div>
       <div class="kpi" id="kpi"></div>
-      <div class="hint">대출은 「낙찰가 기준」과 「감정가 기준」 중 작은 금액으로 계산합니다 (부랜드 계산기와 같은 방식). 정밀 계산은 부랜드 계산기 수익률 분석 탭에서 하세요.</div>
+      <div class="hint">대출 = 「낙찰가 기준」과 「감정가 기준」 중 작은 금액 − 방공제(주택: 소재지의 현재 소액임차인 최우선변제금 × 방 수 — 서울 5,500만 · 과밀억제권역·세종·용인·화성·김포 4,800만 · 광역시·안산·광주·파주·이천·평택 2,800만 · 그 밖 2,500만). MCI·MCG에 가입하면 방공제가 없어집니다. 실제 한도는 은행마다 다릅니다.</div>
     </div>
   </div>
 
@@ -342,7 +345,7 @@
 var CONSULT_PHONE = '010-5299-0140';   // 컨설팅 문의 전화 (글 하단 컨설팅 상자)
 /* ════════════════ 기본값 · 상태 ════════════════ */
 const DEFAULTS = {
-  postType:'추천물건', depositRate:'10', houseCount:'1', loanBidPct:'80', loanAprPct:'70', rate:'4.5',
+  postType:'추천물건', depositRate:'10', houseCount:'1', loanBidPct:'80', loanAprPct:'60', roomDeduct:'auto', rate:'4.5',
   repair:'5,000,000', evict:'3,000,000', legal:'1,500,000', holdMonths:'24', assumed:'없음 (전부 소멸)',
   format:'std',
   closing:'혼자 판단하기 어려운 물건은 컨설팅으로 함께 따져 드립니다.',
@@ -468,18 +471,83 @@ function getAcqTaxBreakdown(price, houseCount, propType, smallArea){
    - 등기 권리: 근저당·저당·담보가등기·가압류 중 금액이 있는 것 (압류 세금은 금액을 몰라 빼고 「변수」로 안내)
    - 대항력 있는 임차인이 못 받은 보증금 = 낙찰자 인수 */
 function seniorCost(){ return n(D.seniorCost) || 3000000; }
+/* ── 소액임차인 최우선변제 (주택임대차보호법 시행령 제10·11조 연혁, 단위 만원: [보증금 이하, 최우선변제금]) ──
+   적용 기준일 = 최선순위 담보물권(근저당·저당·담보가등기) 설정일. 담보물권이 없으면 현재 기준 */
+const SMALL_TABLE=[
+  ['1984-06-14',{metro:[300,300],etc:[200,200]}],
+  ['1987-12-01',{metro:[500,500],etc:[400,400]}],
+  ['1990-02-19',{metro:[2000,700],etc:[1500,500]}],
+  ['1995-10-19',{metro:[3000,1200],etc:[2000,800]}],
+  ['2001-09-15',{over:[4000,1600],metro:[3500,1400],etc:[3000,1200]}],
+  ['2008-08-21',{over:[6000,2000],metro:[5000,1700],etc:[4000,1400]}],
+  ['2010-07-26',{seoul:[7500,2500],over:[6500,2200],metro:[5500,1900],etc:[4000,1400]}],
+  ['2014-01-01',{seoul:[9500,3200],over:[8000,2700],metro:[6000,2000],etc:[4500,1500]}],
+  ['2016-03-31',{seoul:[10000,3400],over:[8000,2700],metro:[6000,2000],etc:[5000,1700]}],
+  ['2018-09-18',{seoul:[11000,3700],over:[10000,3400],metro:[6000,2000],etc:[5000,1700]}],
+  ['2021-05-11',{seoul:[15000,5000],over:[13000,4300],metro:[7000,2300],etc:[6000,2000]}],
+  ['2023-02-21',{seoul:[16500,5500],over:[14500,4800],metro:[8500,2800],etc:[7500,2500]}],
+];
+const GROUP_NM={seoul:'서울',over:'과밀억제권역',metro:'광역시 등',etc:'그 밖의 지역'};
+// 주소 → 그 시기의 지역 구분 (수도권정비계획법 과밀억제권역은 시 단위로 근사, 남양주는 해당 동만)
+function smallGroup(addr, date){
+  const a=String(addr||'').replace(/\s+/g,' ');
+  const has=re=>re.test(a);
+  const seoul=has(/서울/), incheon=has(/인천/), gun=has(/\S+군(\s|$)/);
+  const gjMetro=has(/광주광역시/)||(has(/(^|\s)광주\s/)&&!has(/경기/));
+  const gyGwangju=has(/경기\S*\s+광주시/)||(has(/광주시/)&&!gjMetro);
+  const metroCity=has(/부산|대구|대전|울산/)||gjMetro||incheon;
+  const overGg=has(/의정부|구리시|하남|고양|수원|성남|안양|부천|광명|과천|의왕|군포|시흥/)||(has(/남양주/)&&has(/호평|평내|금곡|일패|이패|삼패|가운|수석|지금|도농/));
+  const over = seoul || (incheon && !has(/강화군|옹진군/)) || overGg;
+  const city=re=>has(re);
+  if(date<'1995-10-19') return (seoul||has(/부산|대구|대전/)||gjMetro||incheon)?'metro':'etc';
+  if(date<'2001-09-15') return ((seoul||metroCity)&&!gun)?'metro':'etc';
+  if(date<'2010-07-26') return over?'over':(metroCity&&!incheon&&!gun)?'metro':'etc';
+  if(seoul) return 'seoul';
+  const xOver = date>='2021-05-11'? /세종|용인|화성|김포/ : date>='2018-09-18'? /세종|용인|화성/ : null;
+  if(over || (xOver&&city(xOver))) return 'over';
+  const xMetro = date>='2021-05-11'? /안산|파주|이천|평택/ : date>='2018-09-18'? /안산|김포|파주/ : date>='2016-03-31'? /세종|안산|용인|김포/ : /안산|용인|김포/;
+  if((metroCity&&!gun) || city(xMetro) || gyGwangju) return 'metro';
+  return 'etc';
+}
+function smallRule(addr, date){
+  const d=date||new Date().toISOString().slice(0,10);
+  let row=null; for(const r of SMALL_TABLE) if(d>=r[0]) row=r;
+  if(!row) return null;
+  const g=smallGroup(addr,d); const v=row[1][g]||row[1].etc;
+  return {from:row[0], group:g, groupNm:GROUP_NM[g], limit:v[0]*10000, prio:v[1]*10000};
+}
+// 배당 기준일 = 최선순위 담보물권 설정일
+function smallBaseDate(){
+  const ds=(ROWS.rights||[]).filter(r=>r.date && /근저당|저당|담보가등기/.test(r.type||'')).map(r=>r.date).sort();
+  return ds[0] || '';
+}
+function openDate(){
+  const r=(ROWS.rights||[]).find(r=>r.date && /경매개시|임의경매|강제경매/.test(r.type||''));
+  return r? r.date : (/경매개시/.test(D.baseRightType||'')? D.baseRightDate||'' : '');
+}
 function claimsTenant(t){ return t.demand==='Y' || /임차권/.test(t.note||'') ; }
 function distribute(price){
   const list=[];
-  ROWS.tenants.forEach((t,i)=>{ if(n(t.deposit) && claimsTenant(t) && t.fixed) list.push({k:'t',i,date:t.fixed,amt:n(t.deposit)}); });
+  // ① 소액임차인 최우선변제: 보증금이 기준 이하 + 경매개시 전 전입 + 배당요구 → 최우선변제금까지 맨 먼저 (합계는 낙찰가의 1/2 한도)
+  const base=smallBaseDate(), rule=smallRule(D.address, base), od=openDate();
+  const net=Math.max(0, price-seniorCost());
+  const small={};
+  if(rule && D.address){
+    ROWS.tenants.forEach((t,i)=>{ const dep=n(t.deposit);
+      if(dep && dep<=rule.limit && claimsTenant(t) && t.moveIn && (!od || t.moveIn<od)) small[i]=Math.min(dep, rule.prio); });
+    const sum=Object.values(small).reduce((a,b)=>a+b,0), cap=net/2;
+    if(sum>cap) for(const k in small) small[k]=small[k]*cap/sum;
+  }
+  const smallSum=Object.values(small).reduce((a,b)=>a+b,0);
+  ROWS.tenants.forEach((t,i)=>{ const rest=n(t.deposit)-(small[i]||0); if(rest>0 && claimsTenant(t) && t.fixed) list.push({k:'t',i,date:t.fixed,amt:rest}); });
   (ROWS.rights||[]).forEach(r=>{ if(n(r.amount) && r.date && /근저당|저당|담보가등기|가압류/.test(r.type||'')) list.push({k:'r',date:r.date,amt:n(r.amount)}); });
   list.sort((a,b)=> a.date<b.date?-1: a.date>b.date?1: (a.k==='t'?-1:1));   // 같은 날이면 임차인 먼저(보수적으로 근저당과 동순위 대신)
-  let left=Math.max(0, price-seniorCost()); const got={};
-  for(const c of list){ const p=Math.min(left,c.amt); left-=p; if(c.k==='t') got[c.i]=p; }
+  let left=Math.max(0, net-smallSum); const got={...small};
+  for(const c of list){ const p=Math.min(left,c.amt); left-=p; if(c.k==='t') got[c.i]=(got[c.i]||0)+p; }
   let inherit=0; const detail=[];
   ROWS.tenants.forEach((t,i)=>{ if(opposable(t)!=='있음') return; const dep=n(t.deposit); if(!dep) return;
-    const recv = got[i]||0; const inh = dep-recv; inherit+=inh; detail.push({i,dep,recv,inh,claims:claimsTenant(t)&&!!t.fixed}); });
-  return {inherit, detail};
+    const recv = got[i]||0; const inh = dep-recv; inherit+=inh; detail.push({i,dep,recv,inh,small:small[i]||0,claims:claimsTenant(t)&&!!t.fixed}); });
+  return {inherit, detail, small, smallRule: rule, smallBase: base};
 }
 function taxRisk(){ return (ROWS.rights||[]).some(r=>/압류/.test(r.type||'') && !/가압류/.test(r.type||'')); }
 function propTypeOf(u){ u=u||''; if(u.includes('오피스텔'))return'오피스텔'; if(/상가|근린/.test(u))return'상가'; if(u.includes('토지'))return'토지'; return'주택'; }
@@ -493,7 +561,12 @@ function calc(){
   const pt = propTypeOf(D.usage);
   const t = getAcqTaxBreakdown(bid, D.houseCount||1, pt==='주택'?'아파트':pt, area>0&&area<=85);
   const acqTax = bid*(t.acqRate+t.ruralRate+t.eduRate);
-  const loan = Math.max(0, Math.min(bid*n(D.loanBidPct)/100, apr*n(D.loanAprPct)/100));
+  // 방공제: 새로 잡는 대출이라 「지금」 기준 소액임차인 최우선변제금 × 방 수를 대출 한도에서 뺌 (MCI·MCG 가입하면 없음)
+  const nowRule = smallRule(D.address, new Date().toISOString().slice(0,10));
+  const rooms = Math.max(1, parseInt(D.roomCount)||1);
+  const roomDeduct = pt!=='주택' ? 0 : D.roomDeduct==='none' ? 0 : D.roomDeduct==='manual' ? n(D.roomDeductAmt) : (D.address&&nowRule? nowRule.prio*rooms : 0);
+  const loanBase = Math.min(bid*n(D.loanBidPct)/100, apr*n(D.loanAprPct)/100);
+  const loan = Math.max(0, loanBase - roomDeduct);
   const risky = ROWS.tenants.filter(t=>opposable(t)==='있음');
   // 인수 보증금: 직접 입력값 > 간이 배당 계산(낙찰가 기준)
   const distBid = distribute(bid);
@@ -526,7 +599,7 @@ function calc(){
   document.getElementById('kpi').innerHTML = [
     ['예상 낙찰가', eok(bid)+(apr?` (감정가 ${pct(bid,apr)})`:'')],
     ['취득세 등', eok(acqTax)+` (${(t.acqRate*100).toFixed(2)}%)`],
-    ['예상 대출', eok(loan)],
+    ['예상 대출', eok(loan)+(roomDeduct?`<br><span style="font-size:11.5px;font-weight:400;color:#6b7280">${eok(loanBase)} − 방공제 ${eok(roomDeduct)}${D.roomDeduct!=='manual'&&nowRule?` (${nowRule.groupNm}${rooms>1?' ×'+rooms:''})`:''}</span>`:'')],
     ...(assumeAmt?[['인수 보증금'+(n(D.assumedDeposit)?'':' (자동)'), eok(assumeAmt)]]:[]),
     ['필요 자기자본', eok(equity)],
     ['월 이자', eok(monthlyInt)],
@@ -719,9 +792,11 @@ function renderShort(mode){
           <td style="${TD}font-size:13.5px;white-space:nowrap;">${dates.join('<br>')}</td>
           <td style="${TD}text-align:right;white-space:nowrap;">${n(t.deposit)?eok(t.deposit):'미상'}${n(t.rent)?`<br><span style="font-size:12.5px;color:#6b7280;">월 ${eok(t.rent)}</span>`:''}</td>
           <td style="${TD}text-align:center;font-weight:bold;color:${o==='있음'?'#dc2626':o==='없음'?'#15803d':'#b45309'};">${o}</td>
-          <td style="${TD}text-align:center;">${risk}</td></tr>`;
+          <td style="${TD}text-align:center;">${risk}${dd&&dd.small>0?`<br><span style="font-size:12px;color:#15803d;white-space:nowrap;">최우선변제 ${wonShort(dd.small)}</span>`:''}</td></tr>`;
       });
       rh += `</table>`;
+      const sr=R.distMin&&R.distMin.smallRule;
+      if(sr && D.address) rh += `<p style="font-size:13px;color:#6b7280;margin:4px 0 0;line-height:1.55;word-break:keep-all;">소액임차인 기준 (${R.distMin.smallBase?'최선순위 담보물권 '+R.distMin.smallBase.replace(/-/g,'.'):'담보물권 없음 → 현재'} 기준 · ${sr.groupNm}): 보증금 <b>${wonShort(sr.limit)}</b> 이하면 <b>${wonShort(sr.prio)}</b>까지 최우선변제${Object.keys(R.distMin.small||{}).length?'':' — 해당 임차인 없음'}</p>`;
     } else rh += `<p style="font-size:14.5px;margin:4px 0;color:#374151;">임차인: ${D.occupant? esc(D.occupant):'서류 기준 확인'}</p>`;
     // 등기 권리
     const RG = (ROWS.rights||[]).filter(r=>r.type||r.date);
