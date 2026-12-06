@@ -271,7 +271,7 @@
         <div><label>보유 기간 (개월)</label><input data-k="holdMonths"></div>
       </div>
       <div class="kpi" id="kpi"></div>
-      <div class="hint">대출 = 「낙찰가 기준」과 「감정가 기준」 중 작은 금액 − 방공제(주택: 소재지의 현재 소액임차인 최우선변제금 × 방 수 — 서울 5,500만 · 과밀억제권역·세종·용인·화성·김포 4,800만 · 광역시·안산·광주·파주·이천·평택 2,800만 · 그 밖 2,500만). MCI·MCG에 가입하면 방공제가 없어집니다. 실제 한도는 은행마다 다릅니다.</div>
+      <div class="hint">대출 = 「낙찰가 × %」와 「감정가 × % − 방공제」 중 작은 금액. 방공제(주택: 소재지의 현재 소액임차인 최우선변제금 × 방 수 — 서울 5,500만 · 과밀억제권역·세종·용인·화성·김포 4,800만 · 광역시·안산·광주·파주·이천·평택 2,800만 · 그 밖 2,500만). MCI·MCG에 가입하면 방공제가 없어집니다. 실제 한도는 은행마다 다릅니다.</div>
     </div>
   </div>
 
@@ -565,8 +565,9 @@ function calc(){
   const nowRule = smallRule(D.address, new Date().toISOString().slice(0,10));
   const rooms = Math.max(1, parseInt(D.roomCount)||1);
   const roomDeduct = pt!=='주택' ? 0 : D.roomDeduct==='none' ? 0 : D.roomDeduct==='manual' ? n(D.roomDeductAmt) : (D.address&&nowRule? nowRule.prio*rooms : 0);
-  const loanBase = Math.min(bid*n(D.loanBidPct)/100, apr*n(D.loanAprPct)/100);
-  const loan = Math.max(0, loanBase - roomDeduct);
+  // 대출 = min(낙찰가 × %, 감정가 × % − 방공제)
+  const loanByBid = bid*n(D.loanBidPct)/100, loanByApr = Math.max(0, apr*n(D.loanAprPct)/100 - roomDeduct);
+  const loan = Math.max(0, Math.min(loanByBid, loanByApr));
   const risky = ROWS.tenants.filter(t=>opposable(t)==='있음');
   // 인수 보증금: 직접 입력값 > 간이 배당 계산(낙찰가 기준)
   const distBid = distribute(bid);
@@ -599,7 +600,7 @@ function calc(){
   document.getElementById('kpi').innerHTML = [
     ['예상 낙찰가', eok(bid)+(apr?` (감정가 ${pct(bid,apr)})`:'')],
     ['취득세 등', eok(acqTax)+` (${(t.acqRate*100).toFixed(2)}%)`],
-    ['예상 대출', eok(loan)+(roomDeduct?`<br><span style="font-size:11.5px;font-weight:400;color:#6b7280">${eok(loanBase)} − 방공제 ${eok(roomDeduct)}${D.roomDeduct!=='manual'&&nowRule?` (${nowRule.groupNm}${rooms>1?' ×'+rooms:''})`:''}</span>`:'')],
+    ['예상 대출', eok(loan)+(roomDeduct?`<br><span style="font-size:11.5px;font-weight:400;color:#6b7280">낙찰가 ${n(D.loanBidPct)}% ${eok(loanByBid)} · 감정가 ${n(D.loanAprPct)}% − 방공제 ${eok(roomDeduct)}${D.roomDeduct!=='manual'&&nowRule?` (${nowRule.groupNm}${rooms>1?' ×'+rooms:''})`:''} = ${eok(loanByApr)} 중 작은 금액</span>`:'')],
     ...(assumeAmt?[['인수 보증금'+(n(D.assumedDeposit)?'':' (자동)'), eok(assumeAmt)]]:[]),
     ['필요 자기자본', eok(equity)],
     ['월 이자', eok(monthlyInt)],
