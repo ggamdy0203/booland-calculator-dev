@@ -177,7 +177,7 @@
       <div class="grid">
         <div><label>감정가 (원)</label><input data-k="appraisal" data-money></div>
         <div><label>최저가 (원)</label><input data-k="minPrice" data-money></div>
-        <div><label>최저가율 (자동)</label><input id="minRate" readonly></div>
+        <div><label>최저가율 (%) <span style="color:var(--muted)">— 고치면 최저가도 바뀜</span></label><input id="minRate" inputmode="decimal" autocomplete="off" oninput="onMinRate(this)" onblur="calc()"></div>
         <div><label>유찰 횟수</label><input data-k="failCount"></div>
         <div><label>매각기일</label><input data-k="saleDate" type="date"></div>
         <div><label>매각시간 · 장소</label><input data-k="salePlace" placeholder="10:00 · 경매법정"></div>
@@ -384,7 +384,7 @@ function bindForm(){
 }
 // 값을 D에 넣은 다음에 계산 (예전에는 계산이 먼저 돌아 한 글자 늦게 반영됐음)
 let _phTimer=null;
-function afterEdit(k){ if(k==='baseRightDate') renderTenants(); calc();
+function afterEdit(k){ if(k==='baseRightDate') renderTenants(); if(k==='minPrice'||k==='saleDate') syncCurRound(); calc();
   if(k==='caseNo'||k==='courtName'){ clearTimeout(_phTimer); _phTimer=setTimeout(()=>autoCourtPhoto(false),800); } }
 function fillForm(){
   document.querySelectorAll('[data-k]').forEach(el=>{ if(el.type==='checkbox'){ el.checked = D[el.dataset.k]==='Y'; return; } el.value = D[el.dataset.k] ?? ''; if(el.hasAttribute('data-money')) fmtMoneyInput(el); });
@@ -417,7 +417,31 @@ function placesFromText(){
   ROWS.places=out.slice(0,6); renderPlaces(); render(); msg('aiMsg','ok',`✔ 입지 글에서 시설 ${ROWS.places.length}곳을 뽑았습니다. 이름을 정식 이름으로 다듬어 주세요.`); }
 function addRow(t){ ROWS[t]=ROWS[t]||[]; ROWS[t].push(t==='schedule'?{date:'',minPrice:'',result:''}: t==='rights'? {date:'',type:'',holder:'',amount:'',status:''} : t==='places'? {name:'',m:'',min:''} :{name:'',moveIn:'',fixed:'',deposit:'',rent:'',demand:'Y',demandDate:'',note:''}); rerow(t); render(); }
 function delRow(t,i){ ROWS[t].splice(i,1); rerow(t); render(); }
-function updRow(t,i,k,el){ let v=el.value; if(k==='minPrice'||k==='deposit'||k==='rent'||k==='amount'){ fmtMoneyInput(el); v=el.value; } ROWS[t][i][k]=v; if(t==='tenants') updateOpposable(i); calc(); }
+function updRow(t,i,k,el){ let v=el.value; if(k==='minPrice'||k==='deposit'||k==='rent'||k==='amount'){ fmtMoneyInput(el); v=el.value; } ROWS[t][i][k]=v; if(t==='tenants') updateOpposable(i);
+  // 이번 회차의 최저가를 고치면 위쪽 「최저가」도 같이
+  if(t==='schedule' && k==='minPrice' && i===curRound() && n(v)) setD('minPrice', v);
+  if(t==='schedule' && (k==='date'||k==='result')) syncCurRound();
+  calc(); }
+// 이번 회차 = 매각기일과 같은 날짜의 줄 → 없으면 결과가 비어 있는 첫 줄 → 없으면 마지막 줄
+function curRound(){
+  const sc=ROWS.schedule||[]; if(!sc.length) return -1;
+  let i = D.saleDate ? sc.findIndex(r=>r.date===D.saleDate) : -1;
+  if(i<0) i = sc.findIndex(r=>!r.result||r.result==='진행예정');
+  return i<0 ? sc.length-1 : i;
+}
+// 위쪽 「최저가」를 이번 회차 줄에 반영
+function syncCurRound(){
+  const i=curRound(); if(i<0||!n(D.minPrice)) return;
+  const r=ROWS.schedule[i]; if(n(r.minPrice)===n(D.minPrice)) return;
+  r.minPrice=comma(n(D.minPrice));
+  const inp=document.querySelectorAll('#tb-schedule tr')[i]?.querySelectorAll('input')[1]; if(inp) inp.value=r.minPrice;
+}
+// 최저가율을 직접 고치면 최저가 = 감정가 × 율 (원 단위 버림)
+function onMinRate(el){
+  const r=parseFloat(String(el.value).replace(/[^0-9.]/g,'')), apr=n(D.appraisal);
+  if(!(r>0) || !apr) return;
+  setD('minPrice', comma(Math.floor(apr*r/100))); syncCurRound(); calc();
+}
 function renderRights(){
   ROWS.rights=ROWS.rights||[];
   document.getElementById('tb-rights').innerHTML = ROWS.rights.map((r,i)=>`<tr>
@@ -553,9 +577,10 @@ function taxRisk(){ return (ROWS.rights||[]).some(r=>/압류/.test(r.type||'') &
 function propTypeOf(u){ u=u||''; if(u.includes('오피스텔'))return'오피스텔'; if(/상가|근린/.test(u))return'상가'; if(u.includes('토지'))return'토지'; return'주택'; }
 let R = {};
 function calc(){
+  syncCurRound();
   const area=n(D.area); document.getElementById('areaPy').value = area? (area/3.3058).toFixed(1)+'평 (전용)':'';
   const apr=n(D.appraisal), min=n(D.minPrice);
-  document.getElementById('minRate').value = apr&&min? pct(min,apr):'';
+  const mr=document.getElementById('minRate'); if(document.activeElement!==mr) mr.value = apr&&min? pct(min,apr):'';
   const dep = min*n(D.depositRate||10)/100; document.getElementById('deposit').value = dep? comma(dep)+'원':'';
   const bid = n(D.bidPrice)||min;
   const pt = propTypeOf(D.usage);
@@ -768,9 +793,9 @@ function renderShort(mode){
       const a=cells[i], b=cells[i+1]||['',''];
       gt += `<tr><td style="${TH}width:17%;">${a[0]}</td><td style="${TD}width:33%;">${a[1]}</td><td style="${TH}width:17%;">${b[0]}</td><td style="${TD}width:33%;">${b[1]}</td></tr>`;
     }
-    const sc=ROWS.schedule.filter(r=>n(r.minPrice));
+    const ci=curRound(); const sc=ROWS.schedule.map((r,i)=>({...r,_cur:i===ci})).filter((r,i)=>n(r.minPrice) && (ci<0||i<=ci));
     if(sc.length){
-      gt += `<tr><td style="${TH}">진행</td><td colspan="3" style="${TD}">${sc.map((r,i)=>{ const v=wonShort(r.minPrice); const cur=!r.result&&i===sc.length-1;
+      gt += `<tr><td style="${TH}">진행</td><td colspan="3" style="${TD}">${sc.map((r,i)=>{ const v=wonShort(r.minPrice); const cur=r._cur;
         return cur? pill('이번 '+v,'#fee2e2','#b91c1c') : `<span style="color:${r.result==='유찰'?'#6b7280':'#1f2937'};">${i===0?'신건 ':''}${v}${r.result&&r.result!=='유찰'?' '+esc(r.result):''}</span>`; }).join(' <span style="color:#cbd5e1;">›</span> ')}</td></tr>`;
     }
     gt += `</table>`;
@@ -877,7 +902,7 @@ function render(){
   h += `<div style="${S.h2}">2. 가격 · 진행 내역</div>`;
   if(ROWS.schedule.length){
     h += `<table style="${S.table}"><tr><th style="${S.th}">회차</th><th style="${S.th}">매각기일</th><th style="${S.th}">최저가</th><th style="${S.th}">최저가율</th><th style="${S.th}">결과</th></tr>
-    ${ROWS.schedule.map((r,i)=>`<tr><td style="${S.td}">${i+1}차</td><td style="${S.td}">${esc(r.date)}</td><td style="${S.td}">${eok(r.minPrice)}</td><td style="${S.td}">${pct(n(r.minPrice),apr)}</td><td style="${S.td}${r.result==='유찰'?'color:#64748b;':''}${!r.result?'color:#1a56db;font-weight:bold;':''}">${esc(r.result||'진행예정')}</td></tr>`).join('')}</table>`;
+    ${ROWS.schedule.filter((r,i)=>curRound()<0||i<=curRound()).map((r,i)=>`<tr><td style="${S.td}">${i+1}차</td><td style="${S.td}">${esc(r.date)}</td><td style="${S.td}">${eok(r.minPrice)}</td><td style="${S.td}">${pct(n(r.minPrice),apr)}</td><td style="${S.td}${r.result==='유찰'?'color:#64748b;':''}${!r.result?'color:#1a56db;font-weight:bold;':''}">${esc(r.result||'진행예정')}</td></tr>`).join('')}</table>`;
   }
   h += `<p style="${S.p}">입찰보증금은 최저가의 ${D.depositRate||10}%인 <b>${eok(min*n(D.depositRate||10)/100)}</b>입니다.${D.claimDeadline?` 배당요구종기는 ${esc(D.claimDeadline)}입니다.`:''}${D.salePlace?` (${esc(D.salePlace)})`:''}</p>`;
   if(D.note) h += `<p style="${S.p}">📌 법원 비고: ${esc(D.note)}</p>`;
