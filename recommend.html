@@ -342,7 +342,7 @@
 </div>
 
 <script>
-var CONSULT_PHONE = '010-5299-0140';   // 컨설팅 문의 전화 (글 하단 컨설팅 상자)
+var CONSULT_PHONES = ['010-8423-1615', '010-4416-1625'];   // 컨설팅 문의 전화 (글 하단 컨설팅 상자)
 /* ════════════════ 기본값 · 상태 ════════════════ */
 const DEFAULTS = {
   postType:'추천물건', depositRate:'10', houseCount:'1', loanBidPct:'80', loanAprPct:'60', roomDeduct:'auto', rate:'4.5',
@@ -867,7 +867,7 @@ function renderShort(mode){
       <p style="font-size:17px;font-weight:bold;margin:0 0 8px;color:#111827;">🔒 컨설팅에서 알려 드려요</p>
       ${tz.map(x=>`<p style="font-size:15px;line-height:1.7;margin:2px 0;color:#374151;">· ${esc(x)}</p>`).join('')}
       ${D.closing?`<p style="font-size:15px;margin:10px 0 0;color:#374151;">${esc(D.closing)}</p>`:''}
-      <p style="font-size:16px;font-weight:bold;margin:10px 0 0;">👉 <span style="color:${color};">컨설팅 문의 또는 신청 : <a href="tel:${CONSULT_PHONE.replace(/-/g,'')}" style="color:${color};text-decoration:none;">${CONSULT_PHONE}</a></span></p>
+      <p style="font-size:16px;font-weight:bold;margin:10px 0 0;">👉 <span style="color:${color};">컨설팅 문의 또는 신청 : ${CONSULT_PHONES.map(t=>`<a href="tel:${t.replace(/-/g,'')}" style="color:${color};text-decoration:none;">${t}</a>`).join(' &nbsp;/&nbsp; ')}</span></p>
       ${D.ctaLink?`<p style="font-size:14px;margin:4px 0 0;"><a href="${esc(D.ctaLink)}" style="color:${color};">온라인으로 신청하기 →</a></p>`:''}
     </td></tr></table>`;
   const author = LS.get('bl_author');
