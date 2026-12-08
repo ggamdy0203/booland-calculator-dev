@@ -41,6 +41,7 @@ if exist "설정.json" (
 )
 
 rem ── 3) 매주 월요일 아침 자동 실행 등록 ──
+if exist "no_daily.flag" del "no_daily.flag"
 echo [3/4] 매주 월요일 07:10 자동 실행을 등록합니다. ^(그 시간에 PC가 꺼져 있으면 켜진 뒤 실행^)
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$a=New-ScheduledTaskAction -Execute '!PYW!' -Argument '\"%~dp0collect_gyeongmae.py\"' -WorkingDirectory '%~dp0'; $t=New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday -At 7:10am; $s=New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 2); Register-ScheduledTask -TaskName 'Booland Gyeongmae' -Description '부랜드 계산기 경매 물건 주간 수집' -Action $a -Trigger $t -Settings $s -Force | Out-Null; 'OK'"
 if errorlevel 1 echo  자동 실행 등록에 실패했습니다. 지금수집.bat 으로 직접 실행할 수는 있습니다.

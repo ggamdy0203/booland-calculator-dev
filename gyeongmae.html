@@ -108,6 +108,11 @@
   .pop .go { background:var(--blue); color:white; }
   .pop .ob { background:#f1f5f9; color:var(--text); }
   .pop .tk { background:#fff7ed; color:#9a3412; }
+  .tn { display:inline-block; padding:0 6px; margin:1px 2px 1px 0; border-radius:8px; font-size:10.5px; font-weight:700; background:#ede9fe; color:#5b21b6; }
+  .tn.w { background:#fee2e2; color:#991b1b; }
+  .tn.ok { background:#dcfce7; color:#166534; }
+  #tenBar .lb2 { font-size:12px; font-weight:800; color:#5b21b6; margin-right:2px; }
+  #tenBar .note { font-size:11px; color:#9ca3af; }
   .sp { display:inline-block; padding:0 6px; margin:1px 2px 1px 0; border-radius:8px; font-size:10.5px; font-weight:700; background:#fee2e2; color:#991b1b; }
   .sp.soft { background:#f1f5f9; color:#475569; }
   .ct { font-size:11px; color:var(--gray); }
@@ -169,6 +174,17 @@
   <span class="chip" data-preset="week" title="오늘부터 7일 안에 매각기일이 있는 물건">이번 주 매각</span>
   <span class="chip" id="favChip" title="⭐ 관심물건으로 저장한 것만 보기">⭐ 관심물건만</span>
   <button class="btn" id="advBtn">🔍 상세 필터 ▾</button>
+</div>
+<div class="bar" id="tenBar">
+  <span class="lb2" title="법원 현황조사서·문건접수내역 기준">👤 임차인 조건</span>
+  <span class="chip" data-ten="da" title="전입일이 말소기준권리보다 빠른 임차인 (매수인에게 대항할 수 있음)">대항력 있는 임차인</span>
+  <span class="chip" data-ten="nodr" title="문건접수내역에 그 임차인의 권리신고·배당요구가 없음 → 보증금을 낙찰자가 떠안을 수 있음">배당요구 안 함</span>
+  <span class="chip" data-ten="unk" title="현황조사서에 보증금이 「미상」으로 나온 임차인">보증금 미상</span>
+  <span class="chip" data-ten="nofx" title="확정일자가 없거나 미상인 임차인">확정일자 없음·미상</span>
+  <span class="sep"></span>
+  <span class="chip" data-ten="none" title="현황조사서에 임차인이 없음 (소유자 점유 등)">임차인 없음</span>
+  <span class="chip" data-ten="ia" title="매각물건명세서에 「인수 보증금」이 적힌 물건">인수 보증금 있음</span>
+  <span class="note" id="tenNote"></span>
 </div>
 <div class="bar" id="adv">
   <details class="dd" id="kdDD"><summary class="btn">법원 ▾</summary><div class="menu" id="kdMenu"></div></details>
@@ -235,7 +251,7 @@ const dayOf = d => { const t = new Date(d + 'T00:00:00'); return isNaN(t) ? '' :
 const SD_ALIAS = { '강원도':'강원특별자치도', '전라북도':'전북특별자치도', '서울':'서울특별시', '강릉시':'강원특별자치도', '창원시':'경상남도', '포항시':'경상북도' };   // 옛 시도 이름 통일
 const SOFT_SP = new Set(['일괄', '농지취득', '재매각', '공유자우선매수', 'HUG 대항력포기']);   // 주의 정도가 낮은 표시
 
-let ALL = [], VIEW = [], shown = PAGE, sortKey = 'dt', sortDir = 1, selId = null, mapOnly = false, preset = new Set();
+let ALL = [], VIEW = [], shown = PAGE, sortKey = 'dt', sortDir = 1, selId = null, mapOnly = false, preset = new Set(), tenSel = new Set();
 const sel = { kd:new Set(), u2:new Set(), sp:new Set() };
 
 const COLS = [
@@ -325,6 +341,7 @@ function popupHtml(r) {
     ${r.ma ? `<div class="mini"><span>말소기준권리</span><b>${esc(r.ma)}</b></div>` : ''}
     ${r.ia ? `<div class="mini"><span style="color:#b91c1c;font-weight:700">⚠ 인수 가능 보증금</span><b style="color:#b91c1c">${BOO.ok(r.ia)} <span style="font-weight:400;color:#9ca3af">(배당 후 잔액)</span></b></div>` : ''}
     ${r.ds ? `<div class="mini"><span>중복·병합 사건</span><b>${esc(r.ds)}</b></div>` : ''}
+    ${r.tx ? `<div style="margin-top:6px"><div style="font-size:11px;color:#6b7280;margin-bottom:2px">임차인 (법원 현황조사서·문건 기준 — 입찰 전 원문 확인)</div>${tenHtml(r, true)}</div>` : ''}
     ${r.sp ? `<div style="margin-top:6px">${spHtml(r)}</div>` : ''}
     ${r.rv ? '' : '<div style="color:#9ca3af;font-size:10.5px;margin-top:3px">※ 매각물건명세서 요약은 아직 수집 전 (비고 기준 표시)</div>'}
     <div class="acts">
@@ -454,6 +471,27 @@ const TYPE_TEST = {
 };
 const types = new Set();
 let rateMax = null;   // 감정가 대비 최저가 비율 상한 (80/60/40/20)
+// 임차인 조건: 고른 조건을 「같은 임차인 한 명」이 모두 만족하는 물건 (임차인 없음·인수 보증금은 물건 단위)
+const TEN_TEST = { da: t => t.a === 1, nodr: t => t.r === 0, unk: t => t.d === -1, nofx: t => !t.f };
+function tenPass(r) {
+  if (tenSel.has('ia') && !r.ia) return false;
+  if (tenSel.has('none') && !(r.tx && !(r.tn || []).length)) return false;
+  const ks = [...tenSel].filter(k => TEN_TEST[k]);
+  if (!ks.length) return true;
+  return (r.tn || []).some(t => ks.every(k => TEN_TEST[k](t)));
+}
+const tenDate = d => d ? d.slice(2).replace(/-/g, '.') : '미상';
+function tenHtml(r, full) {
+  if (!r.tx) return '';
+  const L = r.tn || [];
+  if (!L.length) return `<span class="tn ok" title="법원 현황조사서 기준">임차인 없음</span>`;
+  return L.map(t => {
+    const bad = t.a === 1 && (t.r === 0 || t.d === -1);
+    const parts = [t.u && t.u !== '주거' ? t.u : '임차인', t.a === 1 ? '대항력' : t.a === 0 ? '대항력 없음' : '', t.r === 0 ? '배당요구 X' : '배당요구 O', t.d === -1 ? '보증금 미상' : BOO.ok(t.d)];
+    const tip = `전입 ${tenDate(t.m)} · 확정일자 ${t.f ? tenDate(t.f) : '없음·미상'} · 보증금 ${t.d === -1 ? '미상' : BOO.ok(t.d)} · ${t.r ? '권리신고·배당요구 함' : '배당요구 기록 없음'}${t.a == null ? ' · 대항력 판단 전(말소기준권리 미확인)' : ''} (출처: 법원 현황조사서·문건접수내역)`;
+    return `<span class="tn ${bad ? 'w' : ''}" title="${esc(tip)}">${parts.filter(Boolean).join(' · ')}${full ? ` <span style="font-weight:400">(전입 ${tenDate(t.m)}${t.f ? ', 확정 ' + tenDate(t.f) : ''})</span>` : ''}</span>`;
+  }).join('');
+}
 function applyFilters(redrawMap = true) {
   const q = $('q').value.trim().toLowerCase();
   const eok = id => { const v = parseFloat($(id).value); return isNaN(v) ? null : v * 1e8; };
@@ -487,6 +525,7 @@ function applyFilters(redrawMap = true) {
     if (rateMax != null && !(r.rt != null && r.rt <= rateMax)) return false;
     if (preset.has('clean') && hardSp(r).length) return false;
     if (preset.has('week') && !(r.dt && r.dt >= today && r.dt <= wk)) return false;
+    if (tenSel.size && !tenPass(r)) return false;
     return true;
   });
   let list = PRE_BOUNDS;
@@ -496,6 +535,8 @@ function applyFilters(redrawMap = true) {
   renderTable();
   if (redrawMap) drawMarkers();
   const noGeo = PRE_BOUNDS.filter(r => r.lat == null).length;
+  const tx = ALL.filter(r => r.tx).length;
+  $('tenNote').textContent = tx ? `현황조사서 확인 ${tx.toLocaleString('ko-KR')}건 — 법원이 매각기일 1~2주 전에 공개해서 그 안쪽 물건만 확인됩니다` : '임차인 현황은 수집기가 매일 받아 옵니다 (매각기일 1~2주 전 물건부터)';
   $('cnt').textContent = `${VIEW.length.toLocaleString('ko-KR')}건` + (VIEW.length !== ALL.length ? ` / 전체 ${ALL.length.toLocaleString('ko-KR')}` : '') + (noGeo ? ` · 위치없음 ${noGeo}` : '');
 }
 
@@ -565,6 +606,7 @@ function cardHtml(r) {
       <div class="cs">${esc(r.cs)}</div>
       <div class="ad" title="${esc(r.nm)}">${esc(r.nm)}</div>
       ${areaHtml(r) ? `<div class="ar">${areaHtml(r)}</div>` : ''}
+      ${r.tx ? `<div class="sps">${tenHtml(r)}</div>` : ''}
       ${r.sp || r.ia ? `<div class="sps">${r.ia ? `<span class="sp" title="매각물건명세서: 배당에서 다 못 받으면 낙찰자가 인수하는 보증금">인수 보증금 ${BOO.ok(r.ia)}</span>` : ''}${spHtml(r)}</div>` : ''}
       ${BOO.favMemo(r)}
       ${BOO.tools(r)}
@@ -661,9 +703,9 @@ function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add
 
 // ── 목록 저장 (CSV, 엑셀에서 바로 열림) ─────────────────────────
 function downloadCsv() {
-  const head = ['사건번호','법원','경매계','주소','용도','시도','시군구','읍면동','건물면적(㎡)','토지면적(㎡)','감정가','최저가','최저가율(%)','유찰횟수','매각기일','시간','특수조건','중복물건','lat','lon'];
+  const head = ['사건번호','법원','경매계','주소','용도','시도','시군구','읍면동','건물면적(㎡)','토지면적(㎡)','감정가','최저가','최저가율(%)','유찰횟수','매각기일','시간','특수조건','임차인','중복물건','lat','lon'];
   const q = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g,'""')}"` : s; };
-  const lines = [head.join(',')].concat(VIEW.map(r => [r.cs,r.ct,r.dp,r.nm,r.u3,r.sd,r.sgg,r.emd,r.ba,r.la,r.ap,r.mn,r.rt,r.uf,r.dt,r.tm,(r.sp||[]).join(' '),r.dup,r.lat,r.lon].map(q).join(',')));
+  const lines = [head.join(',')].concat(VIEW.map(r => [r.cs,r.ct,r.dp,r.nm,r.u3,r.sd,r.sgg,r.emd,r.ba,r.la,r.ap,r.mn,r.rt,r.uf,r.dt,r.tm,(r.sp||[]).join(' '),r.tx?((r.tn||[]).map(t=>[t.a===1?'대항력':t.a===0?'대항력없음':'',t.r?'배당요구O':'배당요구X',t.d===-1?'보증금미상':t.d,'전입'+(t.m||'미상')].filter(Boolean).join('/')).join('; ')||'임차인 없음'):'',r.dup,r.lat,r.lon].map(q).join(',')));
   const blob = new Blob(['﻿' + lines.join('\n')], { type:'text/csv;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -722,6 +764,14 @@ document.querySelectorAll('[data-preset]').forEach(c => c.addEventListener('clic
   c.classList.toggle('on', preset.has(k));
   applyFilters();
 }));
+document.querySelectorAll('[data-ten]').forEach(c => c.addEventListener('click', () => {
+  const k = c.dataset.ten;
+  tenSel.has(k) ? tenSel.delete(k) : tenSel.add(k);
+  if (k === 'none' && tenSel.has('none')) ['da','nodr','unk','nofx'].forEach(x => tenSel.delete(x));   // 「임차인 없음」은 다른 임차인 조건과 같이 못 씀
+  else if (TEN_TEST[k] && tenSel.has(k)) tenSel.delete('none');
+  document.querySelectorAll('[data-ten]').forEach(x => x.classList.toggle('on', tenSel.has(x.dataset.ten)));
+  applyFilters();
+}));
 $('sortSel').addEventListener('change', e => {
   const [k, d] = e.target.value.split(':'); sortKey = k; sortDir = +d;
   VIEW = sortList(VIEW); shown = PAGE; renderTable();
@@ -739,9 +789,9 @@ $('resetBtn').addEventListener('click', () => {
   ['sdSel','sggSel'].forEach(id => $(id).value = '');
   $('noShare').checked = $('noBatch').checked = false;
   favOnly = false; $('favChip').classList.remove('on');
-  sel.kd.clear(); sel.u2.clear(); sel.sp.clear(); preset.clear(); types.clear(); rateMax = null;
+  sel.kd.clear(); sel.u2.clear(); sel.sp.clear(); preset.clear(); tenSel.clear(); types.clear(); rateMax = null;
   $('sortSel').value = 'dt:1'; sortKey = 'dt'; sortDir = 1;
-  document.querySelectorAll('[data-preset],[data-type],[data-rate]').forEach(c => c.classList.remove('on'));
+  document.querySelectorAll('[data-preset],[data-type],[data-rate],[data-ten]').forEach(c => c.classList.remove('on'));
   renderUsePanel();
   document.querySelectorAll('.menu input').forEach(i => i.checked = false);
   buildSgg(); applyFilters();

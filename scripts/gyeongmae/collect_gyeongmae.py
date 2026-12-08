@@ -428,6 +428,189 @@ def collect_photos(items, repick=False):
     log(f'상세정보 {n}건 확인 — 대표사진 {got}건 새로 받음 (사진 없음 {none}건), 명세서 요약 {len(rights)}건')
 
 
+# ── 임차인 현황 (현황조사서 + 문건접수내역) ─────────────────────────
+# 법원은 현황조사서를 매각기일 1~2주 전부터 공개하고 매각이 끝나면 내림 → 매각기일 15일 안쪽 물건만 확인
+# 공개 자료에는 이름을 넣지 않음: 전입일·확정일자·보증금·배당요구 여부·대항력만 저장
+TENANT_PATH = os.path.join(HERE, 'tenants.json')
+TENANT_MAX = int(os.environ.get('TENANT_MAX', '300'))     # 한 번 실행에 확인할 최대 사건 수 (요청 2번씩)
+CURST_URL = BASE + '/pgj/pgj15B/selectCurstExmndc.on'
+OFDOC_URL = BASE + '/pgj/pgj15A/selectDlvrOfdocDtsDtl.on'
+LES_USG = {'01': '주거', '02': '점포', '03': '사무실'}
+
+
+def court_post(court, url, body, sid):
+    req = urllib.request.Request(url, data=json.dumps(body).encode('utf-8'), method='POST', headers={
+        'User-Agent': UA, 'Content-Type': 'application/json;charset=UTF-8', 'Accept': 'application/json',
+        'Accept-Language': 'ko-KR,ko;q=0.9', 'Origin': BASE, 'Referer': court.referer,
+        'X-Requested-With': 'XMLHttpRequest', 'submissionid': sid, 'SC-Userid': 'SYSTEM'})
+    with court.op.open(req, timeout=120) as r:
+        j = json.loads(r.read().decode('utf-8'))
+    d = j.get('data') or {}
+    if d.get('ipcheck') is False or '차단' in (j.get('message') or ''):
+        raise Blocked(f"법원경매정보가 요청을 막았습니다: {j.get('message')}")
+    return d
+
+
+def ymd(text):
+    """'2019년 6월 17일(전입세대확인서)', '2025.11.10.' → '2019-06-17' (없거나 미상이면 '')"""
+    m = re.search(r'((?:19|20)\d{2})\s*[.년\-/]\s*(\d{1,2})\s*[.월\-/]\s*(\d{1,2})', str(text or ''))
+    return f'{m.group(1)}-{int(m.group(2)):02d}-{int(m.group(3)):02d}' if m else ''
+
+
+def won(text):
+    """'1억 5,000만원', '150,000,000원', '5천만원' → 원 (미상·없음이면 -1)"""
+    t = re.sub(r'\s+', '', str(text or ''))
+    t = re.split(r'월|차임', t)[0]                     # '보증금 5000만원 월 50만원' → 보증금 부분만
+    if not t or '미상' in t or not re.search(r'\d', t):
+        return -1
+    tot, hit = 0, False
+    for n, u in re.findall(r'([\d,.]+)(억|천만|백만|만|천|원)?', t):
+        try:
+            v = float(n.replace(',', ''))
+        except ValueError:
+            continue
+        mul = {'억': 1e8, '천만': 1e7, '백만': 1e6, '만': 1e4, '천': 1e3}.get(u, 1)
+        if not u and v < 100000 and '만' in t:          # '1억5000만' 의 5000 처럼 단위가 뒤에 오는 경우
+            continue
+        tot += v * mul
+        hit = True
+    return int(tot) if hit and tot >= 100000 else -1
+
+
+def ma_date(ma):
+    return ymd(ma)
+
+
+def tenants_from(curst, docs):
+    """현황조사서 임대차 목록 + 문건(권리신고·배당요구) → 이름 없는 임차인 요약"""
+    rows = curst.get('dlt_ordTsLserLtn') or []
+    if rows:                                            # 여러 차례 조사했으면 마지막 회차만
+        last = max(num(r.get('ordTsCnt')) or 0 for r in rows)
+        rows = [r for r in rows if (num(r.get('ordTsCnt')) or 0) == last]
+    claims, lease_claim = [], 0
+    for d in docs:
+        t = re.sub(r'\s+', ' ', d.get('rcptDts') or '')
+        if not re.search(r'배당요구|권리신고', t):
+            continue
+        tenant_doc = re.search(r'임차', t.split('권리신고')[0].split('배당요구')[0]) or re.search(r'임대차\)', t)
+        if not tenant_doc:
+            continue
+        lease_claim += 1
+        m = re.search(r'(?:임차인|임차권자|배당요구권자|신청인|권리신고인)\s+([가-힣])', t)
+        if m:
+            claims.append(m.group(1))
+    out, seen = [], set()
+    for r in rows:
+        nm = (r.get('intrpsNm') or '').strip()
+        key = (nm, ymd(r.get('mvinDtlCtt')))
+        if key in seen:
+            continue
+        seen.add(key)
+        if nm[:1] and nm[:1] in claims:
+            dr = 1
+        elif len(rows) == 1 and lease_claim:
+            dr = 1                                      # 임차인이 한 명이고 임대차 배당요구가 있으면 그 사람 것으로 봄
+        else:
+            dr = 0
+        out.append({'m': ymd(r.get('mvinDtlCtt')), 'd': won(r.get('lesDposDts')), 'f': ymd(r.get('rgstryCrtcpCfmtnCtt')),
+                    'r': dr, 'u': LES_USG.get(str(r.get('auctnLesUsgCd') or ''), '기타')})
+    return out
+
+
+def collect_tenants(items, court=None):
+    try:
+        ten = json.load(open(TENANT_PATH, encoding='utf-8'))
+    except (OSError, ValueError):
+        ten = {}
+    now = datetime.now(KST)
+    today, until = now.strftime('%Y-%m-%d'), (now + timedelta(days=15)).strftime('%Y-%m-%d')
+    again = (now - timedelta(days=2)).strftime('%Y%m%d')
+    cases = {}
+    for it in sorted(items, key=lambda r: (r['sd'] != '부산광역시', r['dt'] or '9999')):
+        if it['u2'] not in ('주거용건물', '상업용및업무용') or not (today <= (it['dt'] or '') <= until):
+            continue
+        k = case_key(it)
+        if k in cases:
+            continue
+        tt = ten.get(k)
+        # 아직 공개 전(빈 결과)이면 2일마다 다시, 받은 건 매각기일 사흘 전에 한 번 더 (배당요구 추가 반영)
+        if tt and (tt.get('L') or tt.get('n')) and not (tt.get('t', '0') < (now - timedelta(days=7)).strftime('%Y%m%d')):
+            continue
+        if tt and not tt.get('L') and not tt.get('n') and tt.get('t', '0') > again:
+            continue
+        cases[k] = it
+        if len(cases) >= TENANT_MAX:
+            break
+    log(f'임차인 현황: {len(ten)}건 있음, 이번에 볼 사건 {len(cases)}건 (매각기일 15일 안쪽)')
+    if not cases:
+        return
+    if court is None:
+        court = Court()
+        court.open_site()
+    errs, n = 0, 0
+    for n, (k, it) in enumerate(cases.items(), 1):
+        bo, sa = k.split('-')
+        try:
+            cur = court_post(court, CURST_URL, {'dma_srchCurstExmn': {'cortOfcCd': bo, 'csNo': sa, 'auctnInfOriginDvsCd': '2', 'ordTsCnt': ''}},
+                             'mf_wfm_mainFrame_sbm_selectCurstExmn')
+            time.sleep(PHOTO_DELAY)
+            published = bool(cur.get('dlt_spotExmnOrdCntLst'))
+            docs = []
+            if published:
+                docs = court_post(court, OFDOC_URL, {'dma_srchDlvrOfdocDts': {'cortOfcCd': bo, 'csNo': sa, 'srchFlag': 'F'}},
+                                  'mf_wfm_mainFrame_sbm_selectPopUpOfdocDts').get('dlt_ofdocDtsLst') or []
+                time.sleep(PHOTO_DELAY)
+            errs = 0
+        except Blocked as e:
+            log(f'  {e} → 임차인 현황 받기 중단')
+            break
+        except Exception as e:  # noqa: BLE001
+            errs += 1
+            if errs >= 5:
+                log(f'  오류가 계속되어 임차인 현황 받기 중단 ({e})')
+                break
+            time.sleep(10)
+            continue
+        rec = {'t': now.strftime('%Y%m%d')}
+        if published:
+            rec['L'] = tenants_from(cur, docs)
+            if not rec['L']:
+                rec['n'] = 1                             # 현황조사서는 있는데 임차인 없음 (소유자 점유 등)
+        ten[k] = rec
+        if n % 50 == 0:
+            log(f'  임차인 현황 {n}/{len(cases)}건 확인')
+            json.dump(ten, open(TENANT_PATH, 'w', encoding='utf-8'), ensure_ascii=False)
+            time.sleep(20)
+    # 오래된 기록 정리 (60일 지난 것)
+    old = (now - timedelta(days=60)).strftime('%Y%m%d')
+    ten = {k: v for k, v in ten.items() if v.get('t', '0') >= old}
+    json.dump(ten, open(TENANT_PATH, 'w', encoding='utf-8'), ensure_ascii=False)
+    log(f'임차인 현황 {n}건 확인 (저장 {len(ten)}건)')
+
+
+def mark_tenants(items):
+    """임차인 요약을 물건에 합침 — 대항력 = 전입일이 말소기준권리 날짜보다 앞"""
+    try:
+        ten = json.load(open(TENANT_PATH, encoding='utf-8'))
+    except (OSError, ValueError):
+        return
+    for it in items:
+        it.pop('tn', None)
+        it.pop('tx', None)
+        tt = ten.get(case_key(it))
+        if not tt or not (tt.get('L') or tt.get('n')):
+            continue
+        base = ma_date(it.get('ma'))
+        L = []
+        for x in tt.get('L') or []:
+            y = dict(x)
+            y['a'] = (1 if x['m'] and x['m'] < base else 0) if (base and x.get('m')) else None
+            L.append(y)
+        it['tx'] = 1                                     # 현황조사서 확인함
+        if L:
+            it['tn'] = L
+
+
 def mark_photos(items):
     """대표사진 표시 + 명세서 요약(인수 권리 표시·말소기준권리·인수 보증금)을 물건에 합침"""
     have = {f[:-4] for f in os.listdir(PHOTO_DIR) if f.endswith('.jpg')} if os.path.isdir(PHOTO_DIR) else set()
@@ -456,6 +639,7 @@ def mark_photos(items):
             if rr.get('amt'):
                 it['ia'] = rr['amt']
             it['rv'] = 1                                   # 명세서 확인함
+    mark_tenants(items)
     return have
 
 
@@ -941,6 +1125,29 @@ def take_lock():
     return True
 
 
+def ensure_daily_task():
+    """임차인 현황은 매각기일 1~2주 전에만 공개돼서 매일 한 번 「사진·임차인 더 받기」를 자동 실행 (한 번만 등록)"""
+    if os.name != 'nt' or os.path.exists(os.path.join(HERE, 'no_daily.flag')):   # 자동수집해제.bat 으로 끈 경우
+        return
+    try:
+        import subprocess
+        chk = subprocess.run(['schtasks', '/Query', '/TN', 'Booland Gyeongmae Daily'], capture_output=True, timeout=30)
+        if chk.returncode == 0:
+            return
+        pyw = sys.executable.replace('python.exe', 'pythonw.exe')
+        if not os.path.exists(pyw):
+            pyw = sys.executable
+        ps = ("$a=New-ScheduledTaskAction -Execute '%s' -Argument '\"%s\" --photos' -WorkingDirectory '%s'; "
+              "$t=New-ScheduledTaskTrigger -Daily -At 1:20pm; "
+              "$s=New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 3); "
+              "Register-ScheduledTask -TaskName 'Booland Gyeongmae Daily' -Description '부랜드 경매: 매일 임차인 현황·대표사진 더 받기' -Action $a -Trigger $t -Settings $s -Force | Out-Null"
+              ) % (pyw, os.path.join(HERE, 'collect_gyeongmae.py'), HERE)
+        r = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], capture_output=True, timeout=60)
+        log('매일 13:20 「임차인 현황·대표사진 더 받기」 자동 실행을 등록했습니다' if r.returncode == 0 else '매일 자동 실행 등록 실패 (사진더받기.bat 을 매일 직접 실행해 주세요)')
+    except Exception as e:  # noqa: BLE001
+        log(f'매일 자동 실행 등록 실패({e})')
+
+
 def main():
     if '--set-token' in sys.argv:
         sys.exit(0 if set_token() else 1)
@@ -982,6 +1189,13 @@ def main():
 
     if '--photos' not in sys.argv:
         save_and_upload()                       # 목록부터 바로 사이트에 반영
+    if '--no-photos' not in sys.argv and not repick:
+        try:
+            collect_tenants(items)
+            save_and_upload()                   # 임차인 현황 먼저 반영
+        except Exception as e:  # noqa: BLE001
+            log(f'임차인 현황 받기 중 오류({e})')
+        ensure_daily_task()
     if '--no-photos' not in sys.argv:
         before = len(os.listdir(PHOTO_DIR)) if os.path.isdir(PHOTO_DIR) else 0
         try:
