@@ -432,7 +432,8 @@ def collect_photos(items, repick=False):
 # 법원은 현황조사서를 매각기일 1~2주 전부터 공개하고 매각이 끝나면 내림 → 매각기일 15일 안쪽 물건만 확인
 # 공개 자료에는 이름을 넣지 않음: 전입일·확정일자·보증금·배당요구 여부·대항력만 저장
 TENANT_PATH = os.path.join(HERE, 'tenants.json')
-TENANT_MAX = int(os.environ.get('TENANT_MAX', '300'))     # 한 번 실행에 확인할 최대 사건 수 (요청 2번씩)
+TENANT_MAX = int(os.environ.get('TENANT_MAX', '150'))     # 한 번 실행에 확인할 최대 사건 수 (요청 2번씩 — 법원이 하루 300건 안팎에서 막음)
+TENANT_DELAY = 3.5                                         # 임차인 현황 요청 사이 쉬는 시간(초)
 CURST_URL = BASE + '/pgj/pgj15B/selectCurstExmndc.on'
 OFDOC_URL = BASE + '/pgj/pgj15A/selectDlvrOfdocDtsDtl.on'
 LES_USG = {'01': '주거', '02': '점포', '03': '사무실'}
@@ -553,13 +554,13 @@ def collect_tenants(items, court=None):
         try:
             cur = court_post(court, CURST_URL, {'dma_srchCurstExmn': {'cortOfcCd': bo, 'csNo': sa, 'auctnInfOriginDvsCd': '2', 'ordTsCnt': ''}},
                              'mf_wfm_mainFrame_sbm_selectCurstExmn')
-            time.sleep(PHOTO_DELAY)
+            time.sleep(TENANT_DELAY)
             published = bool(cur.get('dlt_spotExmnOrdCntLst'))
             docs = []
             if published:
                 docs = court_post(court, OFDOC_URL, {'dma_srchDlvrOfdocDts': {'cortOfcCd': bo, 'csNo': sa, 'srchFlag': 'F'}},
                                   'mf_wfm_mainFrame_sbm_selectPopUpOfdocDts').get('dlt_ofdocDtsLst') or []
-                time.sleep(PHOTO_DELAY)
+                time.sleep(TENANT_DELAY)
             errs = 0
         except Blocked as e:
             log(f'  {e} → 임차인 현황 받기 중단')
