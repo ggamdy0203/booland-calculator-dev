@@ -6949,7 +6949,11 @@ async function ksDeployInfo(){
     const since = prod[0].commit.committer.date;
     const dev = await gh(`/repos/${GH_OWNER}/${GH_DEV}/commits?per_page=60&since=${encodeURIComponent(since)}`);
     const mine = dev.filter(c => !/자동 수집|추천물건 글 사진|대표사진/.test(c.commit.message) && new Date(c.commit.committer.date) > new Date(since));
-    box.innerHTML = `<div>원본 사이트 마지막 변경: <b>${ksFmt(since)}</b></div>` + (mine.length
+    const [dt, pt] = await Promise.all([ghTree(GH_DEV), ghTree(GH_PROD)]);
+    const pm = Object.fromEntries(pt.files.map(f => [f.path, f.sha]));
+    const files = dt.files.filter(f => !DEPLOY_KEEP.includes(f.path) && f.path !== 'index.html' && pm[f.path] !== f.sha).map(f => f.path + (pm[f.path] ? '' : ' (새 파일)'));
+    box.innerHTML = `<div>원본 사이트 마지막 변경: <b>${ksFmt(since)}</b></div>`
+      + `<div style="margin-top:4px">반영하면 바뀌는 파일: <b>index.html</b>${files.length ? ', ' + files.map(ksEsc).join(', ') : ''}</div>` + (mine.length
       ? `<div style="margin-top:6px">그 뒤 개발 사이트에서 바뀐 것 <b>${mine.length}건</b>:</div><ul style="margin:4px 0 0 18px;padding:0;max-height:180px;overflow:auto">${mine.map(c => `<li>${ksEsc(c.commit.message.split('\n')[0])} <span style="color:#94a3b8">(${ksFmt(c.commit.committer.date)})</span></li>`).join('')}</ul>`
       : '<div style="margin-top:6px;color:#15803d">✓ 원본 사이트가 개발 사이트와 같습니다 (반영할 새 기능 없음)</div>');
   } catch(e) { box.innerHTML = `<span style="color:#b91c1c">상태를 확인하지 못했습니다: ${ksEsc(e.message)}</span>`; }
