@@ -1293,7 +1293,7 @@
     <iframe
       id="recoFrame"
       src="about:blank"
-      data-src="recommend.html?v=29"
+      data-src="recommend.html?v=30"
       style="width:100%;height:100%;border:none;display:block;"
       allow="clipboard-write; clipboard-read"
       title="추천물건 글 만들기"
@@ -2581,15 +2581,14 @@ function showError(msg) {
       <div class="ks-grid">
         <div><label>AI 모델</label><input id="ksAiModel" placeholder="claude-sonnet-5-5" autocomplete="off"></div>
         <div><label>글쓴이 이름 (글 하단 표시)</label><input id="ksAuthor" placeholder="껀후TV" autocomplete="off"></div>
-        <div><label>PC 수집기 주소</label><input id="ksSrv" placeholder="http://localhost:8765" autocomplete="off"></div>
       </div>
       <div class="ks-row"><button class="ks-btn pri" onclick="ksSaveEtc()">저장</button><span class="ks-res" id="ksEtcRes"></span></div>
     </div>
   </div>
-  <div class="ks-card">
+  <div class="ks-card" id="ksOwnerPc">
     <div class="ks-head"><b>💻 내 PC 경매 수집기의 GitHub 토큰</b><span class="ks-pill ks-def">PC에 따로 저장</span></div>
-    <div class="ks-body" style="font-size:13px;color:#334155;line-height:1.7">
-      경매 수집기는 사이트가 아니라 내 PC(<code>booland-gyeongmae</code> 폴더의 <code>설정.json</code>)에 토큰을 저장합니다. 토큰을 바꾸거나 만료되면 그 폴더의 <b>토큰바꾸기.bat</b>을 실행해서 새 토큰을 붙여 넣으세요. 위의 GitHub 토큰과 같은 토큰을 써도 됩니다.
+    <div class="ks-body" style="font-size:13px;color:#334155;line-height:1.7;display:block">
+      <p style="margin:0">경매 수집기는 사이트가 아니라 내 PC(<code>booland-gyeongmae</code> 폴더의 <code>설정.json</code>)에 토큰을 저장합니다. 토큰을 바꾸거나 만료되면 그 폴더의 <b>토큰바꾸기.bat</b>을 실행해서 새 토큰을 붙여 넣으세요. 위의 GitHub 토큰과 같은 토큰을 써도 됩니다.</p>
     </div>
   </div>
 </div>
@@ -5011,6 +5010,7 @@ if (FB_READY) {
       loadInvestFoldersFromCloud(); // 로그인 시 실투자 폴더 클라우드에서 불러오기
       booFav.syncFromCloud();       // 로그인 시 관심물건 클라우드와 합치기
       if (typeof ksPullCloud === 'function') ksPullCloud();   // 로그인 시 인증키 동기화 (켜 둔 경우)
+      if (document.getElementById('tab-settings')?.classList.contains('active')) renderSettingsTab();
       if (document.getElementById('tab-saves').classList.contains('active')) renderSavesList();
       if (document.getElementById('tab-invest').classList.contains('active')) renderInvestTab();
     }
@@ -6721,7 +6721,7 @@ const KS_INFO = {
       <li>키는 만들 때 한 번만 보입니다. 잃어버리면 새로 만들고 예전 키는 삭제하세요</li>`,
   },
   github: {
-    title: 'GitHub 토큰', site: 'github.com', life: '만들 때 고른 기간',
+    title: 'GitHub 토큰', site: 'github.com', life: '만들 때 고른 기간', ownerOnly: true,
     uses: ['추천물건 글 · 직접 올린 사진을 카페 글에 자동으로 넣기'],
     guide: `<li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token</a></li>
       <li>Expiration: 원하는 기간 (예: 1년) · Repository access: <b>Only select repositories</b> → <code>booland-calculator-dev</code></li>
@@ -6730,6 +6730,9 @@ const KS_INFO = {
   },
 };
 
+// 사이트 주인만 보는 항목 (GitHub 토큰·PC 수집기): 주인 계정으로 로그인했거나 이 브라우저에 GitHub 토큰이 있을 때
+const KS_OWNER_EMAIL = 'ggamdy0203@gmail.com';
+function ksIsOwner(){ return (typeof currentUser!=='undefined' && currentUser && currentUser.email===KS_OWNER_EMAIL) || !!BOOKEYS.own('github'); }
 function ksEsc(s){ return String(s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function ksDays(exp){ if(!exp) return null; const t=new Date(exp+'T00:00:00'), n=new Date(); n.setHours(0,0,0,0); return Math.round((t-n)/864e5); }
 function ksExpOf(id){
@@ -6751,7 +6754,9 @@ function ksMask(v){ return v ? v.slice(0,6)+'…'+v.slice(-4) : ''; }
 
 function renderSettingsTab(){
   const box = document.getElementById('ksCards'); if (!box) return;
-  box.innerHTML = BOOKEYS.DEFS.map(d => {
+  const owner = ksIsOwner();
+  const pc = document.getElementById('ksOwnerPc'); if (pc) pc.style.display = owner ? '' : 'none';
+  box.innerHTML = BOOKEYS.DEFS.filter(d => owner || !KS_INFO[d.id].ownerOnly).map(d => {
     const I = KS_INFO[d.id], own = BOOKEYS.own(d.id), [cls, txt] = ksStatus(d.id), exp = ksExpOf(d.id), dd = ksDays(exp);
     return `<div class="ks-card" id="ks-${d.id}">
       <div class="ks-head"><b>${I.title}</b><span class="ks-pill ${cls}">${txt}</span><span style="font-size:12px;color:#64748b">${I.site} · ${I.life}</span>
@@ -6778,7 +6783,6 @@ function renderSettingsTab(){
     `<div style="background:${dd<0?'#fee2e2':'#fef3c7'};color:${dd<0?'#991b1b':'#92400e'}">⚠ <b>${KS_INFO[d.id].title}</b> ${dd<0?'만료됨':`만료 ${dd}일 전 (${ksExpOf(d.id)})`} — 아래 「발급 · 연장 방법」을 보고 연장해 주세요.</div>`).join('');
   document.getElementById('ksAiModel').value = localStorage.getItem('bl_ai_model') || '';
   document.getElementById('ksAuthor').value  = localStorage.getItem('bl_author') || '';
-  document.getElementById('ksSrv').value     = localStorage.getItem('bl_srv') || '';
   document.getElementById('ksSync').checked  = BOOKEYS.syncOn();
   ksSyncNote();
   ksBadge();
@@ -6808,7 +6812,7 @@ function ksClear(id){
 }
 function ksSetExp(id, v){ BOOKEYS.setExp(id, v); renderSettingsTab(); }
 function ksSaveEtc(){
-  [['ksAiModel','bl_ai_model'],['ksAuthor','bl_author'],['ksSrv','bl_srv']].forEach(([i,k]) => { const v=document.getElementById(i).value.trim(); try{ v?localStorage.setItem(k,v):localStorage.removeItem(k);}catch(_){} });
+  [['ksAiModel','bl_ai_model'],['ksAuthor','bl_author']].forEach(([i,k]) => { const v=document.getElementById(i).value.trim(); try{ v?localStorage.setItem(k,v):localStorage.removeItem(k);}catch(_){} });
   BOOKEYS.pushCloud && BOOKEYS.pushCloud();
   document.getElementById('ksEtcRes').innerHTML = '<span style="color:#15803d">저장했습니다.</span>';
 }
