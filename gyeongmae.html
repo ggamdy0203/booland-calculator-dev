@@ -176,14 +176,13 @@
   <button class="btn" id="advBtn">🔍 상세 필터 ▾</button>
 </div>
 <div class="bar" id="tenBar">
-  <span class="lb2" title="법원 현황조사서·문건접수내역 기준">👤 임차인 조건</span>
-  <span class="chip" data-ten="da" title="전입일이 말소기준권리보다 빠른 임차인 (매수인에게 대항할 수 있음)">대항력 있는 임차인</span>
-  <span class="chip" data-ten="nodr" title="문건접수내역에 그 임차인의 권리신고·배당요구가 없음 → 보증금을 낙찰자가 떠안을 수 있음">배당요구 안 함</span>
-  <span class="chip" data-ten="unk" title="현황조사서에 보증금이 「미상」으로 나온 임차인">보증금 미상</span>
-  <span class="chip" data-ten="nofx" title="확정일자가 없거나 미상인 임차인">확정일자 없음·미상</span>
+  <span class="lb2" title="법원 현황조사서·문건접수내역 기준 — 하나만 고를 수 있습니다">👤 대항력 있는 임차인</span>
+  <span class="chip" data-ten="sus" title="대항력이 있어 보이지만 보증금이 미상이거나 배당요구를 안 한 임차인 → 실제로는 대항력이 없는(가장) 임차인일 수 있어 조사해 볼 물건">🎯 보증금 미상 또는 배당요구 안 함</span>
+  <span class="chip" data-ten="unk" title="대항력 있는 임차인 중 현황조사서에 보증금이 「미상」인 임차인">보증금 미상만</span>
+  <span class="chip" data-ten="nodr" title="대항력 있는 임차인 중 권리신고·배당요구 기록이 없는 임차인">배당요구 안 함만</span>
+  <span class="chip" data-ten="da" title="전입일이 말소기준권리보다 빠른 임차인이 있는 물건 전체">전체</span>
   <span class="sep"></span>
-  <span class="chip" data-ten="none" title="현황조사서에 임차인이 없음 (소유자 점유 등)">임차인 없음</span>
-  <span class="chip" data-ten="ia" title="매각물건명세서에 「인수 보증금」이 적힌 물건">인수 보증금 있음</span>
+  <span class="chip" data-ten="iaLow" title="매각물건명세서의 인수 보증금이 현재 최저가보다 낮은 물건 — 낙찰대금으로 보증금을 다 배당받을 수도 있는 물건 (인수 보증금 적은 순으로 정렬)">인수 보증금 &lt; 최저가</span>
   <span class="note" id="tenNote"></span>
 </div>
 <div class="bar" id="adv">
@@ -221,6 +220,7 @@
         <option value="ba:-1">건물 넓은 순</option>
         <option value="la:-1">토지 넓은 순</option>
         <option value="cs:1">사건번호 순</option>
+        <option value="ia:1">인수 보증금 적은 순</option>
       </select>
     </div>
     <div id="cards"></div>
@@ -472,13 +472,17 @@ const TYPE_TEST = {
 const types = new Set();
 let rateMax = null;   // 감정가 대비 최저가 비율 상한 (80/60/40/20)
 // 임차인 조건: 고른 조건을 「같은 임차인 한 명」이 모두 만족하는 물건 (임차인 없음·인수 보증금은 물건 단위)
-const TEN_TEST = { da: t => t.a === 1, nodr: t => t.r === 0, unk: t => t.d === -1, nofx: t => !t.f };
+// 대항력 있는 임차인 중: sus = 보증금 미상 또는 배당요구 안 함 / unk = 보증금 미상 / nodr = 배당요구 안 함 / da = 전체
+const TEN_TEST = {
+  da:   t => t.a === 1,
+  sus:  t => t.a === 1 && (t.d === -1 || t.r === 0),
+  unk:  t => t.a === 1 && t.d === -1,
+  nodr: t => t.a === 1 && t.r === 0,
+};
 function tenPass(r) {
-  if (tenSel.has('ia') && !r.ia) return false;
-  if (tenSel.has('none') && !(r.tx && !(r.tn || []).length)) return false;
-  const ks = [...tenSel].filter(k => TEN_TEST[k]);
-  if (!ks.length) return true;
-  return (r.tn || []).some(t => ks.every(k => TEN_TEST[k](t)));
+  if (tenSel.has('iaLow') && !(r.ia > 0 && r.mn > 0 && r.ia < r.mn)) return false;
+  const k = [...tenSel].find(x => TEN_TEST[x]);
+  return !k || (r.tn || []).some(TEN_TEST[k]);
 }
 const tenDate = d => d ? d.slice(2).replace(/-/g, '.') : '미상';
 function tenHtml(r, full) {
@@ -766,10 +770,11 @@ document.querySelectorAll('[data-preset]').forEach(c => c.addEventListener('clic
 }));
 document.querySelectorAll('[data-ten]').forEach(c => c.addEventListener('click', () => {
   const k = c.dataset.ten;
-  tenSel.has(k) ? tenSel.delete(k) : tenSel.add(k);
-  if (k === 'none' && tenSel.has('none')) ['da','nodr','unk','nofx'].forEach(x => tenSel.delete(x));   // 「임차인 없음」은 다른 임차인 조건과 같이 못 씀
-  else if (TEN_TEST[k] && tenSel.has(k)) tenSel.delete('none');
+  const on = !tenSel.has(k);
+  if (TEN_TEST[k]) Object.keys(TEN_TEST).forEach(x => tenSel.delete(x));   // 대항력 조건은 하나만
+  on ? tenSel.add(k) : tenSel.delete(k);
   document.querySelectorAll('[data-ten]').forEach(x => x.classList.toggle('on', tenSel.has(x.dataset.ten)));
+  if (k === 'iaLow' && on) { sortKey = 'ia'; sortDir = 1; $('sortSel').value = 'ia:1'; }   // 인수 보증금 적은 순
   applyFilters();
 }));
 $('sortSel').addEventListener('change', e => {
