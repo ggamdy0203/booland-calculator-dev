@@ -251,6 +251,8 @@ const dayOf = d => { const t = new Date(d + 'T00:00:00'); return isNaN(t) ? '' :
 const SD_ALIAS = { '강원도':'강원특별자치도', '전라북도':'전북특별자치도', '서울':'서울특별시', '강릉시':'강원특별자치도', '창원시':'경상남도', '포항시':'경상북도' };   // 옛 시도 이름 통일
 const SOFT_SP = new Set(['일괄', '농지취득', '재매각', '공유자우선매수', 'HUG 대항력포기']);   // 주의 정도가 낮은 표시
 
+// 경매·공매 자료는 개발 저장소(booland-calculator-dev)에만 쌓임 → 원본 사이트에서도 거기서 읽음 (같은 github.io 주소라 그대로 됨)
+const DATA_ROOT = /github\.io$/.test(location.hostname) ? '/booland-calculator-dev/' : '';
 let ALL = [], VIEW = [], shown = PAGE, sortKey = 'dt', sortDir = 1, selId = null, mapOnly = false, preset = new Set(), tenSel = new Set();
 const sel = { kd:new Set(), u2:new Set(), sp:new Set() };
 
@@ -376,7 +378,7 @@ let PRE_BOUNDS = [];
 
 // ── 데이터 불러오기 ────────────────────────────────────────────
 async function loadIndex() {
-  const r = await fetch('data/gyeongmae/index.json?t=' + Date.now(), { cache:'no-store' });
+  const r = await fetch(DATA_ROOT + 'data/gyeongmae/index.json?t=' + Date.now(), { cache:'no-store' });
   if (!r.ok) throw new Error('index');
   const idx = await r.json();
   $('fileSel').innerHTML = idx.files.map(f =>
@@ -386,7 +388,7 @@ async function loadIndex() {
 
 async function loadFile(date) {
   $('cnt').textContent = '불러오는 중...';
-  const r = await fetch(`data/gyeongmae/${date}.json`);
+  const r = await fetch(`${DATA_ROOT}data/gyeongmae/${date}.json`);
   const d = await r.json();
   const today = localYmd(new Date());
   // 매각기일이 이미 지난 물건은 숨김 (주중에 지난 기일)
@@ -562,7 +564,7 @@ const PY = 3.3058;
 const pyeong = v => (v / PY).toFixed(v / PY >= 100 ? 0 : 1);
 const man = v => Math.round(v / 1e4).toLocaleString('ko-KR');
 // 대표사진 (법원 「전경도」, PC 수집기가 사건마다 1장씩 올림) — 없으면 위치 항공사진
-const photoUrl = r => `data/gyeongmae/photos/${r.id.split('-').slice(0,2).join('-')}.jpg`;
+const photoUrl = r => `${DATA_ROOT}data/gyeongmae/photos/${r.id.split('-').slice(0,2).join('-')}.jpg`;
 // 위치 썸네일: VWorld 항공사진 타일 2×2 장으로 물건 위치를 가운데에 (사진이 없는 법원 자료 대신)
 const TZ = 18, TW = 132, TH = 96;
 function thumbHtml(r) {

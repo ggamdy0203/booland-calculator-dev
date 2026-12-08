@@ -343,6 +343,8 @@
 </div>
 
 <script>
+// 경매·공매 자료는 개발 저장소(booland-calculator-dev)에만 쌓임 → 원본 사이트에서도 거기서 읽음 (같은 github.io 주소라 그대로 됨)
+var DATA_ROOT = /github\.io$/.test(location.hostname) ? '/booland-calculator-dev/' : '';
 var CONSULT_PHONES = ['010-8423-1615', '010-4416-1625'];   // 컨설팅 문의 전화 (글 하단 컨설팅 상자)
 /* ════════════════ 기본값 · 상태 ════════════════ */
 const DEFAULTS = {
@@ -1529,7 +1531,7 @@ let _photoTry='';
 async function autoCourtPhoto(force){
   const code=courtCodeOf(D.courtName), key=caseKeyOf(D.caseNo);
   if(!code||!key) { if(force) msg('phMsg','err','법원 이름과 사건번호(예: 2025타경5910)를 먼저 채워 주세요.'); return; }
-  const url=`data/gyeongmae/photos/${code}-${key}.jpg`;
+  const url=`${DATA_ROOT}data/gyeongmae/photos/${code}-${key}.jpg`;
   if(!force && (_photoTry===url || (ROWS.photos||[]).some(p=>p.src.endsWith(url)))) return;
   _photoTry=url;
   try{ const r=await fetch(url,{method:'HEAD'}); if(!r.ok) throw 0;

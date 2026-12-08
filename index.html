@@ -401,11 +401,13 @@
 </head>
 <body>
 
+<!--DEV-ONLY-->
 <!-- 개발 버전 표시 (원본 사이트: https://ggamdy0203.github.io/booland-calculator/) -->
 <div style="background:#f59e0b;color:#1f2937;text-align:center;font-size:12px;font-weight:700;padding:5px 12px;line-height:1.5">
   🧪 개발 버전 — 새 기능 시험용입니다 · 로그인하면 원본과 같은 데이터를 씁니다 ·
   <a href="https://ggamdy0203.github.io/booland-calculator/" style="color:#1f2937">원본 사이트로 가기</a>
 </div>
+<!--/DEV-ONLY-->
 
 <div class="header">
   <div class="header-shape s1"></div>
@@ -2589,6 +2591,20 @@ function showError(msg) {
     <div class="ks-head"><b>💻 내 PC 경매 수집기의 GitHub 토큰</b><span class="ks-pill ks-def">PC에 따로 저장</span></div>
     <div class="ks-body" style="font-size:13px;color:#334155;line-height:1.7;display:block">
       <p style="margin:0">경매 수집기는 사이트가 아니라 내 PC(<code>booland-gyeongmae</code> 폴더의 <code>설정.json</code>)에 토큰을 저장합니다. 토큰을 바꾸거나 만료되면 그 폴더의 <b>토큰바꾸기.bat</b>을 실행해서 새 토큰을 붙여 넣으세요. 위의 GitHub 토큰과 같은 토큰을 써도 됩니다.</p>
+    </div>
+  </div>
+  <div class="ks-card" id="ksDeploy">
+    <div class="ks-head"><b>🚀 원본 사이트로 반영</b><span style="font-size:12px;color:#64748b">개발 사이트에서 만든 기능을 원본 사이트(booland-calculator)에 그대로 옮깁니다</span></div>
+    <div class="ks-body" style="font-size:13px;color:#334155;line-height:1.7;display:block">
+      <div id="ksDeployInfo"></div>
+      <div class="ks-row" style="margin-top:10px"><button class="ks-btn pri" id="ksDeployBtn" onclick="ksDeploy()">🚀 지금 원본 사이트에 반영</button><button class="ks-btn" onclick="ksDeployInfo()">새로 확인</button></div>
+      <div class="ks-res" id="ksDeployRes" style="margin-top:6px"></div>
+      <p style="margin:8px 0 0;color:#64748b;font-size:12px">화면 파일(html·js)만 옮깁니다. 경매·공매 자료는 원본 사이트에서도 개발 저장소의 것을 같이 읽고, 저장된 분석·관심물건(로그인 자료)은 두 사이트가 원래 같은 것을 씁니다. 개발 사이트의 주황색 「개발 버전」 띠는 빼고 올립니다.</p>
+      <details class="ks-guide" style="margin-top:6px"><summary>토큰에 원본 저장소 권한 추가하기 (처음 한 번)</summary><ol>
+        <li><a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">GitHub → Settings → Developer settings → Fine-grained tokens</a> → 지금 쓰는 토큰 이름 클릭 → <b>Edit</b></li>
+        <li>Repository access → Only select repositories 에서 <code>booland-calculator</code> 도 <b>추가</b> (booland-calculator-dev 는 그대로 둠)</li>
+        <li>Permissions → Contents 가 <b>Read and write</b> 인지 확인 → 맨 아래 <b>Update</b></li>
+        <li>토큰 값은 바뀌지 않으니 여기서 다시 넣을 필요 없습니다. 바로 위 버튼을 누르면 됩니다</li></ol></details>
     </div>
   </div>
 </div>
@@ -6756,6 +6772,7 @@ function renderSettingsTab(){
   const box = document.getElementById('ksCards'); if (!box) return;
   const owner = ksIsOwner();
   const pc = document.getElementById('ksOwnerPc'); if (pc) pc.style.display = owner ? '' : 'none';
+  const dp = document.getElementById('ksDeploy'); if (dp) { dp.style.display = owner ? '' : 'none'; if (owner && !dp.dataset.loaded) { dp.dataset.loaded = 1; ksDeployInfo(); } }
   box.innerHTML = BOOKEYS.DEFS.filter(d => owner || !KS_INFO[d.id].ownerOnly).map(d => {
     const I = KS_INFO[d.id], own = BOOKEYS.own(d.id), [cls, txt] = ksStatus(d.id), exp = ksExpOf(d.id), dd = ksDays(exp);
     return `<div class="ks-card" id="ks-${d.id}">
@@ -6897,5 +6914,88 @@ function ksSyncNote(){
     : '로그인한 계정에 키를 저장해 두고, 사무실 PC 등 다른 곳에서 로그인하면 자동으로 채웁니다.';
 }
 setTimeout(ksBadge, 0);
+/* ═══ 🚀 개발 사이트 → 원본 사이트 반영 (GitHub API로 사이트 파일만 복사) ═══
+   · 저장소 맨 위의 사이트 파일(html·js 등)만 옮김. data·scripts·.github 는 그대로 (경매·공매 자료는 개발 저장소에서 같이 읽음)
+   · index.html 에서 <!--DEV-ONLY-->…<!--/DEV-ONLY--> (개발 버전 띠)와 제목의 [개발] 을 빼고 올림 */
+const GH_OWNER = 'ggamdy0203', GH_DEV = 'booland-calculator-dev', GH_PROD = 'booland-calculator';
+const DEPLOY_KEEP = ['README.md', '.gitignore', 'CNAME', '.nojekyll'];   // 원본에서 건드리지 않는 파일
+function ghH(){ const t = BOOKEYS.get('github'); return t ? { Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json' } : { Accept: 'application/vnd.github+json' }; }
+async function gh(path, opt = {}){
+  const r = await fetch('https://api.github.com' + path, { ...opt, headers: { ...ghH(), ...(opt.body ? { 'Content-Type': 'application/json' } : {}), ...(opt.headers || {}) } });
+  if (!r.ok) { const t = await r.text(); const e = new Error(`GitHub ${r.status}: ${t.slice(0, 160)}`); e.status = r.status; throw e; }
+  return r.status === 204 ? null : r.json();
+}
+async function ghTree(repo){
+  const ref = await gh(`/repos/${GH_OWNER}/${repo}/git/ref/heads/main`);
+  const commit = await gh(`/repos/${GH_OWNER}/${repo}/git/commits/${ref.object.sha}`);
+  const tree = await gh(`/repos/${GH_OWNER}/${repo}/git/trees/${commit.tree.sha}`);          // 맨 위만 (data 폴더는 안 펼침)
+  return { head: ref.object.sha, date: commit.committer.date, treeSha: commit.tree.sha, files: tree.tree.filter(x => x.type === 'blob') };
+}
+const b64ToBytes = b => Uint8Array.from(atob(b.replace(/\n/g, '')), c => c.charCodeAt(0));
+function bytesToB64(u8){ let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+function prodIndex(bytes){
+  const txt = new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes)
+    .replace(/<!--DEV-ONLY-->[\s\S]*?<!--\/DEV-ONLY-->\r?\n?/g, '')
+    .replace(/<title>\[개발\]\s*/, '<title>');
+  return new TextEncoder().encode(txt);
+}
+const ksFmt = d => new Date(d).toLocaleString('ko-KR', { month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit' });
+
+async function ksDeployInfo(){
+  const box = document.getElementById('ksDeployInfo'); if (!box) return;
+  box.innerHTML = '<span style="color:#64748b">확인 중…</span>';
+  try {
+    const prod = await gh(`/repos/${GH_OWNER}/${GH_PROD}/commits?per_page=1`);
+    const since = prod[0].commit.committer.date;
+    const dev = await gh(`/repos/${GH_OWNER}/${GH_DEV}/commits?per_page=60&since=${encodeURIComponent(since)}`);
+    const mine = dev.filter(c => !/자동 수집|추천물건 글 사진|대표사진/.test(c.commit.message) && new Date(c.commit.committer.date) > new Date(since));
+    box.innerHTML = `<div>원본 사이트 마지막 변경: <b>${ksFmt(since)}</b></div>` + (mine.length
+      ? `<div style="margin-top:6px">그 뒤 개발 사이트에서 바뀐 것 <b>${mine.length}건</b>:</div><ul style="margin:4px 0 0 18px;padding:0;max-height:180px;overflow:auto">${mine.map(c => `<li>${ksEsc(c.commit.message.split('\n')[0])} <span style="color:#94a3b8">(${ksFmt(c.commit.committer.date)})</span></li>`).join('')}</ul>`
+      : '<div style="margin-top:6px;color:#15803d">✓ 원본 사이트가 개발 사이트와 같습니다 (반영할 새 기능 없음)</div>');
+  } catch(e) { box.innerHTML = `<span style="color:#b91c1c">상태를 확인하지 못했습니다: ${ksEsc(e.message)}</span>`; }
+}
+async function ksDeploy(){
+  const out = document.getElementById('ksDeployRes'), btn = document.getElementById('ksDeployBtn');
+  const say = (t, c) => out.innerHTML = `<span style="color:${c || '#475569'}">${t}</span>`;
+  if (!BOOKEYS.get('github')) return say('GitHub 토큰이 없습니다. 위 GitHub 토큰 칸에 넣어 주세요.', '#b91c1c');
+  if (!confirm('개발 사이트의 화면 파일을 원본 사이트에 반영할까요?\n(경매·공매 자료와 저장된 분석은 그대로입니다. 반영 후 1~2분 뒤 원본 사이트에 보입니다)')) return;
+  btn.disabled = true;
+  try {
+    say('원본 저장소 쓰기 권한 확인 중…');
+    const repo = await gh(`/repos/${GH_OWNER}/${GH_PROD}`);
+    if (!repo.permissions || !repo.permissions.push) throw Object.assign(new Error('NOPUSH'), { status: 403 });
+    say('두 사이트 파일 비교 중…');
+    const [dev, prod] = await Promise.all([ghTree(GH_DEV), ghTree(GH_PROD)]);
+    const devFiles = dev.files.filter(f => !DEPLOY_KEEP.includes(f.path));
+    const prodMap = Object.fromEntries(prod.files.map(f => [f.path, f]));
+    const changes = [];
+    for (const f of devFiles) {
+      if (f.path !== 'index.html' && prodMap[f.path] && prodMap[f.path].sha === f.sha) continue;   // 같은 파일
+      say(`올리는 중… ${f.path}`);
+      const blob = await gh(`/repos/${GH_OWNER}/${GH_DEV}/git/blobs/${f.sha}`);
+      let bytes = b64ToBytes(blob.content);
+      if (f.path === 'index.html') bytes = prodIndex(bytes);
+      const nb = await gh(`/repos/${GH_OWNER}/${GH_PROD}/git/blobs`, { method: 'POST', body: JSON.stringify({ content: bytesToB64(bytes), encoding: 'base64' }) });
+      if (prodMap[f.path] && prodMap[f.path].sha === nb.sha) continue;                         // 내용이 결국 같음
+      changes.push({ path: f.path, mode: f.mode, type: 'blob', sha: nb.sha });
+    }
+    const devNames = new Set(devFiles.map(f => f.path));
+    prod.files.filter(f => !devNames.has(f.path) && !DEPLOY_KEEP.includes(f.path))
+      .forEach(f => changes.push({ path: f.path, mode: f.mode, type: 'blob', sha: null }));        // 개발에서 지운 파일
+    if (!changes.length) { say('✓ 이미 같습니다. 반영할 것이 없습니다.', '#15803d'); return; }
+    say(`${changes.length}개 파일 반영 중…`);
+    const tree = await gh(`/repos/${GH_OWNER}/${GH_PROD}/git/trees`, { method: 'POST', body: JSON.stringify({ base_tree: prod.treeSha, tree: changes }) });
+    const msg = `개발 사이트 반영 (${dev.head.slice(0, 7)}) — ${changes.map(c => c.path).join(', ')}`;
+    const commit = await gh(`/repos/${GH_OWNER}/${GH_PROD}/git/commits`, { method: 'POST', body: JSON.stringify({ message: msg, tree: tree.sha, parents: [prod.head] }) });
+    await gh(`/repos/${GH_OWNER}/${GH_PROD}/git/refs/heads/main`, { method: 'PATCH', body: JSON.stringify({ sha: commit.sha }) });
+    say(`✓ 반영했습니다 (${changes.map(c => c.sha ? c.path : c.path + ' 삭제').join(', ')}). 1~2분 뒤 <a href="https://ggamdy0203.github.io/booland-calculator/" target="_blank" rel="noopener">원본 사이트</a>에서 새로고침(Ctrl+F5) 해 보세요.`, '#15803d');
+    ksDeployInfo();
+  } catch(e) {
+    if (e.status === 403 || e.status === 404 || e.message === 'NOPUSH')
+      say('✗ 지금 GitHub 토큰은 원본 저장소(booland-calculator)에 쓸 수 없습니다. 아래 「토큰에 원본 저장소 권한 추가하기」를 따라 해 주세요.', '#b91c1c');
+    else say('✗ 반영 실패: ' + ksEsc(e.message), '#b91c1c');
+  } finally { btn.disabled = false; }
+}
+
 </script>
 </body></html>

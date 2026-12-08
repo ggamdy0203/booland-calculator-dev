@@ -233,6 +233,8 @@ const $ = id => document.getElementById(id);
 const won = v => (v == null || v === '') ? '-' : Number(v).toLocaleString('ko-KR');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
+// 경매·공매 자료는 개발 저장소(booland-calculator-dev)에만 쌓임 → 원본 사이트에서도 거기서 읽음 (같은 github.io 주소라 그대로 됨)
+const DATA_ROOT = /github\.io$/.test(location.hostname) ? '/booland-calculator-dev/' : '';
 let ALL = [], VIEW = [], shown = PAGE, sortKey = 'bs', sortDir = 1, selId = null, mapOnly = false, preset = new Set();
 const sel = { kd:new Set(), u2:new Set() };
 
@@ -327,7 +329,7 @@ const VIEW_FOR_MAP = () => PRE_BOUNDS;
 
 // ── 데이터 불러오기 ────────────────────────────────────────────
 async function loadIndex() {
-  const r = await fetch('data/gongmae/index.json?t=' + Date.now(), { cache:'no-store' });
+  const r = await fetch(DATA_ROOT + 'data/gongmae/index.json?t=' + Date.now(), { cache:'no-store' });
   const idx = await r.json();
   $('fileSel').innerHTML = idx.files.map(f =>
     `<option value="${f.date}">${f.date.slice(0,4)}-${f.date.slice(4,6)}-${f.date.slice(6)} 수집 · 입찰 ${Number(f.count - (f.pvo || 0)).toLocaleString('ko-KR')}건${f.pvo ? ` + 수의계약 ${Number(f.pvo).toLocaleString('ko-KR')}건` : ''}${f.source === 'sample' ? ' (시험용)' : ''}</option>`).join('');
@@ -336,7 +338,7 @@ async function loadIndex() {
 
 async function loadFile(date) {
   $('cnt').textContent = '불러오는 중...';
-  const r = await fetch(`data/gongmae/${date}.json`);
+  const r = await fetch(`${DATA_ROOT}data/gongmae/${date}.json`);
   const d = await r.json();
   ALL = d.items.map(x => ({ ...x, _s: `${x.id} ${x.nm} ${x.org || ''} ${x.rq || ''}`.toLowerCase() }));
   $('notice').style.display = d.source === 'sample' ? '' : 'none';
