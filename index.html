@@ -6936,7 +6936,8 @@ function bytesToB64(u8){ let s = ''; for (let i = 0; i < u8.length; i += 0x8000)
 function prodIndex(bytes){
   const txt = new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes)
     .replace(/<!--DEV-ONLY-->[\s\S]*?<!--\/DEV-ONLY-->\r?\n?/g, '')
-    .replace(/<title>\[개발\]\s*/, '<title>');
+    .replace(/<title>\[개발\]\s*/, '<title>')
+    .replace('content="Booland 개발"', 'content="Booland"');
   return new TextEncoder().encode(txt);
 }
 const ksFmt = d => new Date(d).toLocaleString('ko-KR', { month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit' });
