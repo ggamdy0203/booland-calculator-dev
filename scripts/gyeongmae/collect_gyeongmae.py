@@ -524,7 +524,7 @@ def collect_tenants(items, court=None):
     except (OSError, ValueError):
         ten = {}
     now = datetime.now(KST)
-    today, until = now.strftime('%Y-%m-%d'), (now + timedelta(days=15)).strftime('%Y-%m-%d')
+    today, until = (now + timedelta(days=1)).strftime('%Y-%m-%d'), (now + timedelta(days=15)).strftime('%Y-%m-%d')   # 매각 당일 물건은 법원이 곧 내려서 내일부터
     again = (now - timedelta(days=2)).strftime('%Y%m%d')
     cases = {}
     for it in sorted(items, key=lambda r: (r['sd'] != '부산광역시', r['dt'] or '9999')):
@@ -663,16 +663,59 @@ def fetch_all():
                 seen.add(r['docid'])
                 out.append(r)
     add(rows)
+    global FETCH_PARTIAL
+    FETCH_PARTIAL = False
     for p in range(2, pages + 1):
         time.sleep(DELAY)
-        _, rs = c.search(p, start, end)
+        try:
+            _, rs = c.search(p, start, end)
+            for k in range(3):                  # 빈 쪽 = 법원이 잠깐 막은 경우가 많음 → 쉬었다가 다시
+                if rs:
+                    break
+                log(f'  {p}쪽이 비어 있음 → {60 * (k + 1)}초 쉬고 다시')
+                time.sleep(60 * (k + 1))
+                _, rs = c.search(p, start, end)
+        except (Blocked, RuntimeError) as e:
+            log(f'  {p}쪽에서 멈춤 ({e})')
+            rs = []
         if not rs:
+            FETCH_PARTIAL = True
+            log(f'  {p}/{pages}쪽에서 더 받지 못함 → 받은 데까지만 쓰고, 나머지는 지난 목록으로 채웁니다')
             break
         add(rs)
         if p % 100 == 0:
             log(f'  {p}/{pages}쪽')
-    log(f'원본 {len(out)}줄 받음')
+    if len(out) < total * 0.95:
+        FETCH_PARTIAL = True
+    log(f'원본 {len(out)}줄 받음' + (f' (전체 {total}줄 중 일부)' if FETCH_PARTIAL else ''))
     return out
+
+
+FETCH_PARTIAL = False
+
+
+def fill_from_previous(payload, today_ymd):
+    """수집이 중간에 끊긴 목록이면 지난 목록에서 매각기일이 남은 물건을 채움 (부산 등이 통째로 빠지는 것 방지)"""
+    items = payload['items']
+    prevs = sorted(f for f in os.listdir(OUT_DIR) if re.match(r'^\d{8}\.json$', f) and f[:8] < payload['date'])
+    if not prevs:
+        return
+    try:
+        prev = json.load(open(os.path.join(OUT_DIR, prevs[-1]), encoding='utf-8'))
+    except (OSError, ValueError):
+        return
+    small = len(items) < len(prev.get('items') or []) * 0.6
+    if not (payload.get('partial') or small):
+        return
+    have = {r['id'] for r in items}
+    d0 = f'{today_ymd[:4]}-{today_ymd[4:6]}-{today_ymd[6:8]}'
+    add = [r for r in prev['items'] if r['id'] not in have and (r.get('dt') or '') >= d0]
+    for r in add:
+        r.setdefault('old', prev.get('date') or prevs[-1][:8])
+    items.extend(add)
+    payload['partial'] = True
+    payload['count'] = len(items)
+    log(f'목록이 덜 받아져서 지난 목록({prevs[-1][:8]})에서 매각기일 남은 물건 {len(add)}건을 채웠습니다')
 
 
 # ── 좌표: 법원경매정보 좌표(KATEC) → 위경도(WGS84) ──────────────
@@ -1149,9 +1192,33 @@ def ensure_daily_task():
         log(f'매일 자동 실행 등록 실패({e})')
 
 
+SELF_URL = 'https://raw.githubusercontent.com/ggamdy0203/booland-calculator-dev/main/scripts/gyeongmae/collect_gyeongmae.py'
+
+
+def self_update():
+    """실행할 때마다 깃허브의 최신 수집기와 비교해서 바뀌었으면 스스로 바꾸고 다시 시작 (파일을 따로 받을 필요 없게)"""
+    if '--no-update' in sys.argv or os.environ.get('BOOLAND_UPDATED'):
+        return
+    try:
+        new = urllib.request.urlopen(urllib.request.Request(SELF_URL + '?t=' + str(int(time.time())), headers={'User-Agent': UA}), timeout=20).read()
+        me = os.path.abspath(__file__)
+        cur = open(me, 'rb').read()
+        if new.replace(b'\r\n', b'\n') == cur.replace(b'\r\n', b'\n') or len(new) < 20000:
+            return
+        compile(new, me, 'exec')                # 깨진 파일이면 바꾸지 않음
+        open(me + '.bak', 'wb').write(cur)
+        open(me, 'wb').write(new)
+        log('수집기를 최신 버전으로 바꿨습니다 → 다시 시작')
+        os.environ['BOOLAND_UPDATED'] = '1'
+        os.execv(sys.executable, [sys.executable, me] + sys.argv[1:])
+    except Exception as e:  # noqa: BLE001
+        log(f'(최신 버전 확인 건너뜀: {e})')
+
+
 def main():
     if '--set-token' in sys.argv:
         sys.exit(0 if set_token() else 1)
+    self_update()
     if not take_lock():
         log('다른 수집 창이 이미 돌고 있어서 이번 실행은 건너뜁니다 (동시에 돌면 법원이 IP를 막습니다)')
         return
@@ -1177,6 +1244,10 @@ def main():
         today = datetime.now(KST).strftime('%Y%m%d')
         payload = {'date': today, 'source': 'court', 'fetched_at': datetime.now(KST).isoformat(timespec='seconds'),
                    'count': len(items), 'items': items}
+        if FETCH_PARTIAL:
+            payload['partial'] = True
+    fill_from_previous(payload, datetime.now(KST).strftime('%Y%m%d'))
+    items = payload['items']
     out_path = os.path.join(OUT_DIR, f'{today}.json')
 
     def save_and_upload():
