@@ -482,6 +482,12 @@ def ma_date(ma):
     return ymd(ma)
 
 
+def unit_no(text):
+    """'3층308호', '101동 201호(전입세대확인서)' → '308' / '201' (마지막 호수)"""
+    m = re.findall(r'(?:제\s*)?([0-9]{1,5})\s*호', str(text or ''))
+    return m[-1].lstrip('0') if m else ''
+
+
 def tenants_from(curst, docs):
     """현황조사서 임대차 목록 + 문건(권리신고·배당요구) → 이름 없는 임차인 요약"""
     rows = curst.get('dlt_ordTsLserLtn') or []
@@ -513,8 +519,12 @@ def tenants_from(curst, docs):
             dr = 1                                      # 임차인이 한 명이고 임대차 배당요구가 있으면 그 사람 것으로 봄
         else:
             dr = 0
-        out.append({'m': ymd(r.get('mvinDtlCtt')), 'd': won(r.get('lesDposDts')), 'f': ymd(r.get('rgstryCrtcpCfmtnCtt')),
-                    'r': dr, 'u': LES_USG.get(str(r.get('auctnLesUsgCd') or ''), '기타')})
+        x = {'m': ymd(r.get('mvinDtlCtt')), 'd': won(r.get('lesDposDts')), 'f': ymd(r.get('rgstryCrtcpCfmtnCtt')),
+             'r': dr, 'u': LES_USG.get(str(r.get('auctnLesUsgCd') or ''), '기타')}
+        h = unit_no(' '.join(str(r.get(k) or '') for k in ('lesPartCtt', 'objctDtlAddr', 'bldDtlDts')))
+        if h:
+            x['h'] = h                                   # 어느 호수의 임차인인지 (물건번호별로 나누는 데 씀)
+        out.append(x)
     return out
 
 
@@ -535,7 +545,7 @@ def collect_tenants(items, court=None):
             continue
         tt = ten.get(k)
         # 아직 공개 전(빈 결과)이면 2일마다 다시, 받은 건 매각기일 사흘 전에 한 번 더 (배당요구 추가 반영)
-        if tt and (tt.get('L') or tt.get('n')) and not (tt.get('t', '0') < (now - timedelta(days=7)).strftime('%Y%m%d')):
+        if tt and tt.get('v') and (tt.get('L') or tt.get('n')) and not (tt.get('t', '0') < (now - timedelta(days=7)).strftime('%Y%m%d')):
             continue
         if tt and not tt.get('L') and not tt.get('n') and tt.get('t', '0') > again:
             continue
@@ -572,7 +582,7 @@ def collect_tenants(items, court=None):
                 break
             time.sleep(10)
             continue
-        rec = {'t': now.strftime('%Y%m%d')}
+        rec = {'t': now.strftime('%Y%m%d'), 'v': 2}
         if published:
             rec['L'] = tenants_from(cur, docs)
             if not rec['L']:
@@ -595,15 +605,25 @@ def mark_tenants(items):
         ten = json.load(open(TENANT_PATH, encoding='utf-8'))
     except (OSError, ValueError):
         return
+    per_case = {}
+    for it in items:
+        per_case[case_key(it)] = per_case.get(case_key(it), 0) + 1
     for it in items:
         it.pop('tn', None)
         it.pop('tx', None)
         tt = ten.get(case_key(it))
         if not tt or not (tt.get('L') or tt.get('n')):
             continue
+        multi = per_case[case_key(it)] > 1 or not it['id'].endswith('-1')
+        src = tt.get('L') or []
+        if multi:                                        # 물건번호가 여러 개인 사건: 이 물건 호수의 임차인만
+            if not tt.get('v') or any(not x.get('h') for x in src):
+                continue                                 # 호수를 모르는 기록 → 섞일 수 있어 표시 안 함 (다음에 다시 받음)
+            h = unit_no(it.get('nm'))
+            src = [x for x in src if h and x.get('h') == h]
         base = ma_date(it.get('ma'))
         L = []
-        for x in tt.get('L') or []:
+        for x in src:
             y = dict(x)
             y['a'] = (1 if x['m'] and x['m'] < base else 0) if (base and x.get('m')) else None
             L.append(y)
@@ -846,7 +866,7 @@ def build(raw):
         f = rs[0]
         bo, sa, ms = key.split('-')
         cs = f.get('srnSaNo', '')
-        if per_case[(bo, sa)] > 1:
+        if per_case[(bo, sa)] > 1 or ms != '1':          # 물건번호가 있는 사건은 항상 (번호) 표시
             cs += f'({ms})'
         main = next((r for r in rs if r.get('mokGbncd') == '03'), None) \
             or next((r for r in rs if r.get('mokGbncd') == '02'), None) or f

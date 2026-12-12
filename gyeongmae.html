@@ -394,6 +394,13 @@ async function loadFile(date) {
   // 매각기일이 이미 지난 물건은 숨김 (주중에 지난 기일)
   ALL = d.items.filter(x => !x.dt || x.dt >= today)
     .map(x => ({ ...x, sd: SD_ALIAS[x.sd] || x.sd, _s: `${x.cs} ${x.nm} ${x.ct} ${x.dp || ''} ${x.u3 || ''}`.toLowerCase() }));
+  // 물건번호가 있는 사건은 항상 「(번호)」 표시, 같은 사건 다른 호수의 임차인이 섞인 옛 자료는 숨김
+  ALL.forEach(r => {
+    const seq = (r.id || '').split('-')[2];
+    const multi = seq && seq !== '1' || /\(\d+\)$/.test(r.cs || '');
+    if (seq && seq !== '1' && !/\(\d+\)$/.test(r.cs || '')) { r.cs += `(${seq})`; r._s = `${r.cs} ${r._s}`; }
+    if (multi && r.tn && r.tn.some(t => !t.h)) { delete r.tn; delete r.tx; }
+  });
   $('notice').style.display = d.source === 'sample' ? '' : 'none';
   $('notice').innerHTML = '🧪 시험용 자료입니다 (법원경매정보 일부 290건). PC 수집기를 설치해 첫 수집이 끝나면 전국 물건으로 바뀝니다.';
   buildOptions();
