@@ -220,7 +220,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.min.js"></script>
 <script src="keys.js?v=1"></script>
-<script src="boo-common.js?v=4"></script>
+<script src="boo-common.js?v=5"></script>
 <script>
 // ─────────────────────────────────────────────────────────────
 //  공매 물건 (온비드)  — data/gongmae/{날짜}.json 을 읽어 지도·목록으로 표시
@@ -245,6 +245,7 @@ const COLS = [
 
 // ── 지도 ───────────────────────────────────────────────────────
 const map = L.map('map', { zoomControl:true, preferCanvas:true }).setView([36.3, 127.8], 7);
+BOO.fitPopups(map);   // 팝업이 지도 아래로 잘리지 않게
 const vBase = L.tileLayer(`https://api.vworld.kr/req/wmts/1.0.0/${VWORLD_KEY}/Base/{z}/{y}/{x}.png`, { maxZoom:19, minZoom:6, attribution:'© VWorld' });
 const vSat  = L.tileLayer(`https://api.vworld.kr/req/wmts/1.0.0/${VWORLD_KEY}/Satellite/{z}/{y}/{x}.jpeg`, { maxZoom:19, minZoom:6, attribution:'© VWorld' });
 const vHyb  = L.tileLayer(`https://api.vworld.kr/req/wmts/1.0.0/${VWORLD_KEY}/Hybrid/{z}/{y}/{x}.png`, { maxZoom:19, minZoom:6 });

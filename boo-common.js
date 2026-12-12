@@ -50,6 +50,12 @@
   .rp .tabs2 { display:flex; gap:4px; margin:6px 0; }
   .rp .tabs2 button { padding:4px 10px; white-space:nowrap; border-radius:14px; border:1px solid #d0d7e4; background:white; font-size:12px; font-weight:700; cursor:pointer; }
   .pop { width:300px !important; }
+  .pop-short .pop .ph2 { float:right; width:112px; height:84px; margin:0 0 6px 8px; }
+  .pop-short .pop .kg { clear:both; gap:4px; }
+  .pop-short .pop .kg > div { padding:4px 8px; }
+  .pop-short .pop .kg b { font-size:14px; }
+  .pop-short .pop .cs2 { font-size:15px; }
+  .pop-short .leaflet-popup-content { margin:10px 12px; }
   .pop .ph2 { width:100%; height:150px; object-fit:cover; border-radius:8px; margin-bottom:8px; background:#f1f5f9; display:block; }
   .pop .bg { display:flex; flex-wrap:wrap; gap:4px; align-items:center; margin-bottom:3px; }
   .pop .bg .u { color:#1d4ed8; font-weight:800; font-size:13px; margin-right:2px; }
@@ -71,6 +77,19 @@
 })();
 
 const BOO = {
+  // 지도 팝업이 지도 높이보다 길면 아래가 잘림 → 열 때마다 지도 높이에 맞추고(넘치면 팝업 안에서 스크롤), 팝업 전체가 보이게 지도를 옮김
+  fitPopups(map) {
+    map.on('popupopen', e => {
+      const p = e.popup, h = map.getSize().y;
+      const el = p.getElement && p.getElement();
+      if (el) el.classList.toggle('pop-short', h < 760);          // 지도가 낮으면 사진을 작게
+      p.options.maxHeight = Math.max(240, h - 40);
+      p.options.autoPanPaddingTopLeft = L.point(10, 10);
+      p.options.autoPanPaddingBottomRight = L.point(10, 10);
+      p.update();
+      if (p._adjustPan) setTimeout(() => map.hasLayer(p) && p._adjustPan(), 50);   // 크기를 맞춘 뒤 다시 한 번 화면 안으로
+    });
+  },
   // 1.21억 / 9,800만
   ok: v => { if (v == null || v === '') return '-'; v = +v; if (v >= 1e8) { const e = v / 1e8; return (e >= 10 ? e.toFixed(1) : e.toFixed(2)).replace(/\.?0+$/, '') + '억'; } return Math.round(v / 1e4).toLocaleString('ko-KR') + '만'; },
   rtColor: rt => rt == null ? '#6b7280' : rt <= 50 ? '#dc2626' : rt <= 70 ? '#d97706' : '#1d4ed8',
