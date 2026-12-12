@@ -495,10 +495,14 @@ def tenants_from(curst, docs):
         last = max(num(r.get('ordTsCnt')) or 0 for r in rows)
         rows = [r for r in rows if (num(r.get('ordTsCnt')) or 0) == last]
     claims, lease_claim = [], 0
+    tenant_sn = {(r.get('intrpsNm') or '').strip()[:1] for r in rows} - {''}
     for d in docs:
         t = re.sub(r'\s+', ' ', d.get('rcptDts') or '')
         if not re.search(r'배당요구|권리신고', t):
             continue
+        m = re.search(r'채권자\s+([가-힣])O', t)            # 임차인이 직접 경매를 신청한 경우 (채권자 = 임차인)
+        if m and m.group(1) in tenant_sn:
+            claims.append(m.group(1))
         tenant_doc = re.search(r'임차', t.split('권리신고')[0].split('배당요구')[0]) or re.search(r'임대차\)', t)
         if not tenant_doc:
             continue
@@ -599,6 +603,17 @@ def collect_tenants(items, court=None):
     log(f'임차인 현황 {n}건 확인 (저장 {len(ten)}건)')
 
 
+def merge_spec(it, L):
+    """현황조사서(보증금 미상)와 매각물건명세서 요약(인수 보증금·임차권등기)을 한 사람 정보로 합침"""
+    da = [x for x in L if x.get('a') == 1]
+    if len(da) == 1:
+        x = da[0]
+        if x.get('d') == -1 and it.get('ia'):
+            x['d'], x['ds'] = it['ia'], '명세서'          # 명세서에 적힌 인수 보증금 = 그 대항력 임차인 보증금
+        if any('임차권등기' in t for t in (it.get('sp') or [])):
+            x['g'] = 1                                   # 임차권등기 (배당요구 없이도 배당받는 경우가 많음)
+
+
 def mark_tenants(items):
     """임차인 요약을 물건에 합침 — 대항력 = 전입일이 말소기준권리 날짜보다 앞"""
     try:
@@ -627,6 +642,7 @@ def mark_tenants(items):
             y = dict(x)
             y['a'] = (1 if x['m'] and x['m'] < base else 0) if (base and x.get('m')) else None
             L.append(y)
+        merge_spec(it, L)
         it['tx'] = 1                                     # 현황조사서 확인함
         if L:
             it['tn'] = L

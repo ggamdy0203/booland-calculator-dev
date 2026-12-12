@@ -400,6 +400,12 @@ async function loadFile(date) {
     const multi = seq && seq !== '1' || /\(\d+\)$/.test(r.cs || '');
     if (seq && seq !== '1' && !/\(\d+\)$/.test(r.cs || '')) { r.cs += `(${seq})`; r._s = `${r.cs} ${r._s}`; }
     if (multi && r.tn && r.tn.some(t => !t.h)) { delete r.tn; delete r.tx; }
+    // 현황조사서(보증금 미상) + 매각물건명세서 요약(인수 보증금·임차권등기)을 한 사람 정보로 합침
+    const da = (r.tn || []).filter(t => t.a === 1);
+    if (da.length === 1) {
+      if (da[0].d === -1 && r.ia) { da[0].d = r.ia; da[0].ds = '명세서'; }
+      if ((r.sp || []).some(x => x.includes('임차권등기'))) da[0].g = 1;
+    }
   });
   $('notice').style.display = d.source === 'sample' ? '' : 'none';
   $('notice').innerHTML = '🧪 시험용 자료입니다 (법원경매정보 일부 290건). PC 수집기를 설치해 첫 수집이 끝나면 전국 물건으로 바뀝니다.';
@@ -484,9 +490,9 @@ let rateMax = null;   // 감정가 대비 최저가 비율 상한 (80/60/40/20)
 // 대항력 있는 임차인 중: sus = 보증금 미상 또는 배당요구 안 함 / unk = 보증금 미상 / nodr = 배당요구 안 함 / da = 전체
 const TEN_TEST = {
   da:   t => t.a === 1,
-  sus:  t => t.a === 1 && (t.d === -1 || t.r === 0),
+  sus:  t => t.a === 1 && (t.d === -1 || (t.r === 0 && !t.g)),
   unk:  t => t.a === 1 && t.d === -1,
-  nodr: t => t.a === 1 && t.r === 0,
+  nodr: t => t.a === 1 && t.r === 0 && !t.g,
 };
 function tenPass(r) {
   if (tenSel.has('iaLow') && !(r.ia > 0 && r.mn > 0 && r.ia < r.mn)) return false;
@@ -499,9 +505,9 @@ function tenHtml(r, full) {
   const L = r.tn || [];
   if (!L.length) return `<span class="tn ok" title="법원 현황조사서 기준">임차인 없음</span>`;
   return L.map(t => {
-    const bad = t.a === 1 && (t.r === 0 || t.d === -1);
-    const parts = [t.u && t.u !== '주거' ? t.u : '임차인', t.a === 1 ? '대항력' : t.a === 0 ? '대항력 없음' : '', t.r === 0 ? '배당요구 X' : '배당요구 O', t.d === -1 ? '보증금 미상' : BOO.ok(t.d)];
-    const tip = `전입 ${tenDate(t.m)} · 확정일자 ${t.f ? tenDate(t.f) : '없음·미상'} · 보증금 ${t.d === -1 ? '미상' : BOO.ok(t.d)} · ${t.r ? '권리신고·배당요구 함' : '배당요구 기록 없음'}${t.a == null ? ' · 대항력 판단 전(말소기준권리 미확인)' : ''} (출처: 법원 현황조사서·문건접수내역)`;
+    const bad = t.a === 1 && ((t.r === 0 && !t.g) || t.d === -1);
+    const parts = [t.u && t.u !== '주거' ? t.u : '임차인', t.a === 1 ? '대항력' : t.a === 0 ? '대항력 없음' : '', t.g ? '임차권등기' : t.r === 0 ? '배당요구 X' : '배당요구 O', t.d === -1 ? '보증금 미상' : `보증금 ${BOO.ok(t.d)}${t.ds ? '(명세서)' : ''}`];
+    const tip = `전입 ${tenDate(t.m)} · 확정일자 ${t.f ? tenDate(t.f) : '없음·미상'} · 보증금 ${t.d === -1 ? '미상' : BOO.ok(t.d) + (t.ds ? ' (매각물건명세서의 인수 보증금)' : '')} · ${t.g ? '임차권등기 있음' : t.r ? '권리신고·배당요구 함' : '배당요구 기록 없음'}${t.a == null ? ' · 대항력 판단 전(말소기준권리 미확인)' : ''} (현황조사서·문건접수내역·매각물건명세서를 합친 정보)`;
     return `<span class="tn ${bad ? 'w' : ''}" title="${esc(tip)}">${parts.filter(Boolean).join(' · ')}${full ? ` <span style="font-weight:400">(전입 ${tenDate(t.m)}${t.f ? ', 확정 ' + tenDate(t.f) : ''})</span>` : ''}</span>`;
   }).join('');
 }
@@ -620,7 +626,7 @@ function cardHtml(r) {
       <div class="ad" title="${esc(r.nm)}">${esc(r.nm)}</div>
       ${areaHtml(r) ? `<div class="ar">${areaHtml(r)}</div>` : ''}
       ${r.tx ? `<div class="sps">${tenHtml(r)}</div>` : ''}
-      ${r.sp || r.ia ? `<div class="sps">${r.ia ? `<span class="sp" title="매각물건명세서: 배당에서 다 못 받으면 낙찰자가 인수하는 보증금">인수 보증금 ${BOO.ok(r.ia)}</span>` : ''}${spHtml(r)}</div>` : ''}
+      ${r.sp || r.ia ? `<div class="sps">${r.ia && !(r.tn || []).some(t => t.ds) ? `<span class="sp" title="매각물건명세서: 배당에서 다 못 받으면 낙찰자가 인수하는 보증금">인수 보증금 ${BOO.ok(r.ia)}</span>` : ''}${spHtml(r)}</div>` : ''}
       ${BOO.favMemo(r)}
       ${BOO.tools(r)}
     </div>
