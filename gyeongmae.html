@@ -550,7 +550,12 @@ function applyFilters(redrawMap = true) {
   if (redrawMap) drawMarkers();
   const noGeo = PRE_BOUNDS.filter(r => r.lat == null).length;
   const tx = ALL.filter(r => r.tx).length;
-  $('tenNote').textContent = tx ? `현황조사서 확인 ${tx.toLocaleString('ko-KR')}건 — 법원이 매각기일 1~2주 전에 공개해서 그 안쪽 물건만 확인됩니다` : '임차인 현황은 수집기가 매일 받아 옵니다 (매각기일 1~2주 전 물건부터)';
+  // 고른 지역에서 임차인 현황을 실제로 확인한 물건이 몇 건인지 같이 보여 줌 (0건이 「없음」인지 「아직 안 봄」인지 구분)
+  const sdNow = $('sdSel').value, inSd = r => !sdNow || r.sd === sdNow;
+  const d15 = new Date(Date.now() + 15 * 864e5).toISOString().slice(0, 10);
+  const cand = ALL.filter(r => inSd(r) && /주거용|상업용/.test(r.u2 || '') && r.dt && r.dt <= d15).length;
+  const txIn = ALL.filter(r => inSd(r) && r.tx).length;
+  $('tenNote').textContent = `임차인 현황 확인 ${txIn.toLocaleString('ko-KR')}건${sdNow ? ` (${sdNow})` : ''} / 매각기일 15일 안쪽 주거·상업 물건 ${cand.toLocaleString('ko-KR')}건 — 법원이 매각 1~2주 전에 공개해서 매일 수집기가 영남부터 채웁니다. 확인 안 된 물건은 임차인 조건에 안 걸립니다`;
   $('cnt').textContent = `${VIEW.length.toLocaleString('ko-KR')}건` + (VIEW.length !== ALL.length ? ` / 전체 ${ALL.length.toLocaleString('ko-KR')}` : '') + (noGeo ? ` · 위치없음 ${noGeo}` : '');
 }
 

@@ -432,7 +432,9 @@ def collect_photos(items, repick=False):
 # 법원은 현황조사서를 매각기일 1~2주 전부터 공개하고 매각이 끝나면 내림 → 매각기일 15일 안쪽 물건만 확인
 # 공개 자료에는 이름을 넣지 않음: 전입일·확정일자·보증금·배당요구 여부·대항력만 저장
 TENANT_PATH = os.path.join(HERE, 'tenants.json')
-TENANT_MAX = int(os.environ.get('TENANT_MAX', '150'))     # 한 번 실행에 확인할 최대 사건 수 (요청 2번씩 — 법원이 하루 300건 안팎에서 막음)
+TENANT_MAX = int(os.environ.get('TENANT_MAX', '500'))     # 한 번 실행에 확인할 최대 사건 수 (요청 2번씩) — 막히면 거기서 멈추고 다음에 이어서
+# 임차인 현황은 영남부터: 부산 → 경남 → 울산 → 대구 → 경북 → 나머지
+REGION_RANK = {'부산광역시': 0, '경상남도': 1, '울산광역시': 2, '대구광역시': 3, '경상북도': 4}
 TENANT_DELAY = 3.5                                         # 임차인 현황 요청 사이 쉬는 시간(초)
 CURST_URL = BASE + '/pgj/pgj15B/selectCurstExmndc.on'
 OFDOC_URL = BASE + '/pgj/pgj15A/selectDlvrOfdocDtsDtl.on'
@@ -541,7 +543,7 @@ def collect_tenants(items, court=None):
     today, until = (now + timedelta(days=1)).strftime('%Y-%m-%d'), (now + timedelta(days=15)).strftime('%Y-%m-%d')   # 매각 당일 물건은 법원이 곧 내려서 내일부터
     again = (now - timedelta(days=2)).strftime('%Y%m%d')
     cases = {}
-    for it in sorted(items, key=lambda r: (r['sd'] != '부산광역시', r['dt'] or '9999')):
+    for it in sorted(items, key=lambda r: (REGION_RANK.get(r['sd'], 9), r['dt'] or '9999')):
         if it['u2'] not in ('주거용건물', '상업용및업무용') or not (today <= (it['dt'] or '') <= until):
             continue
         k = case_key(it)
