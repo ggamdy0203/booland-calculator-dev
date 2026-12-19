@@ -173,6 +173,7 @@
   <span class="sep"></span>
   <span class="chip" data-preset="clean" title="유치권·법정지상권·선순위·대항력·지분 등 특수조건 표시가 없는 물건만">특수조건 없음</span>
   <span class="chip" data-preset="week" title="오늘부터 7일 안에 매각기일이 있는 물건">이번 주 매각</span>
+  <span class="chip" data-preset="resale" title="낙찰자가 대금을 내지 않아(미납) 다시 경매되는 물건 — 법원 비고·매각물건명세서에 「재매각」이 적힌 것. 보증금이 20~30%로 높아지는 경우가 많으니 확인하세요">미납 후 재매각</span>
   <span class="chip" id="favChip" title="⭐ 관심물건으로 저장한 것만 보기">⭐ 관심물건만</span>
   <button class="btn" id="advBtn">🔍 상세 필터 ▾</button>
 </div>
@@ -546,6 +547,7 @@ function applyFilters(redrawMap = true) {
     if (rateMax != null && !(r.rt != null && r.rt <= rateMax)) return false;
     if (preset.has('clean') && hardSp(r).length) return false;
     if (preset.has('week') && !(r.dt && r.dt >= today && r.dt <= wk)) return false;
+    if (preset.has('resale') && !(r.sp || []).some(t => t.startsWith('재매각'))) return false;   // 대금 미납 → 재매각
     if (preset.has('big85') && !(r.ba > 85 && /아파트|다세대|연립|주상복합|도시형/.test(r.u3 || ''))) return false;   // 집합주택 전용 85㎡ 초과 (단독·다가구는 건물 전체 면적이라 제외)
     if (tenSel.size && !tenPass(r)) return false;
     return true;
