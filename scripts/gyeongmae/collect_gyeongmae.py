@@ -741,7 +741,7 @@ def fill_from_previous(payload, today_ymd):
     except (OSError, ValueError):
         return
     small = len(items) < len(prev.get('items') or []) * 0.6
-    if not (payload.get('partial') or small):
+    if not (payload.get('partial') or small) or payload.get('filled_from') == prevs[-1][:8]:
         return
     have = {r['id'] for r in items}
     d0 = f'{today_ymd[:4]}-{today_ymd[4:6]}-{today_ymd[6:8]}'
@@ -750,8 +750,10 @@ def fill_from_previous(payload, today_ymd):
         r.setdefault('old', prev.get('date') or prevs[-1][:8])
     items.extend(add)
     payload['partial'] = True
+    payload['filled_from'] = prevs[-1][:8]
     payload['count'] = len(items)
-    log(f'목록이 덜 받아져서 지난 목록({prevs[-1][:8]})에서 매각기일 남은 물건 {len(add)}건을 채웠습니다')
+    if add:
+        log(f'목록이 덜 받아져서 지난 목록({prevs[-1][:8]})에서 매각기일 남은 물건 {len(add)}건을 채웠습니다')
 
 
 # ── 좌표: 법원경매정보 좌표(KATEC) → 위경도(WGS84) ──────────────
@@ -1048,6 +1050,14 @@ def push_photos(token, repo, active, have):
         run('sparse-checkout', 'set', 'data/gyeongmae/photos')
         run('config', 'user.name', 'booland-gyeongmae')
         run('config', 'user.email', 'booland-gyeongmae@users.noreply.github.com')
+    # 지난 실행이 중간에 끊기면 .git 안에 잠금 파일(shallow.lock 등)이 남아 다음부터 계속 실패 → 지우고 시작
+    for root, _, files in os.walk(os.path.join(PHOTO_REPO, '.git')):
+        for f in files:
+            if f.endswith('.lock'):
+                try:
+                    os.remove(os.path.join(root, f))
+                except OSError:
+                    pass
     run('remote', 'set-url', 'origin', url)
     for attempt in range(3):
         run('fetch', '--depth', '1', 'origin', 'main')
@@ -1268,6 +1278,12 @@ def main():
     repick = '--repick' in sys.argv
     if repick and '--photos' not in sys.argv:
         sys.argv.append('--photos')        # 다시 고르기도 목록은 그대로
+    if '--photos' in sys.argv and not repick:
+        last = sorted(f for f in os.listdir(OUT_DIR) if re.match(r'^\d{8}\.json$', f))
+        age = (datetime.now(KST).date() - datetime.strptime(last[-1][:8], '%Y%m%d').date()).days if last else 99
+        if age >= 6:                       # 월요일 자동 수집을 PC가 꺼져 있어 놓쳤으면 → 오늘 목록부터 새로 받음
+            log(f'마지막 목록이 {age}일 전({last[-1][:8] if last else "-"})이라 목록부터 새로 받습니다')
+            sys.argv.remove('--photos')
     if '--photos' in sys.argv:          # 목록은 마지막 수집 결과 그대로, 사진만 더 받기
         last = sorted(f for f in os.listdir(OUT_DIR) if re.match(r'^\d{8}\.json$', f))
         if not last:
