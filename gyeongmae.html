@@ -164,6 +164,7 @@
   <span class="chip" data-type="apt">아파트</span>
   <span class="chip" data-type="villa" title="다세대주택·연립주택·빌라">다세대</span>
   <span class="chip" data-type="offi">오피스텔</span>
+  <span class="chip" data-preset="big85" title="아파트·다세대·연립·주상복합 중 전용면적 85㎡(국민주택규모) 초과 — 사업자가 팔 때 건물분 부가세가 붙어 입찰자가 적은 편">전용 85㎡ 초과</span>
   <span class="sep"></span>
   <span class="chip" data-rate="80">감정가 80% 이하</span>
   <span class="chip" data-rate="60">감정가 60% 이하</span>
@@ -545,6 +546,7 @@ function applyFilters(redrawMap = true) {
     if (rateMax != null && !(r.rt != null && r.rt <= rateMax)) return false;
     if (preset.has('clean') && hardSp(r).length) return false;
     if (preset.has('week') && !(r.dt && r.dt >= today && r.dt <= wk)) return false;
+    if (preset.has('big85') && !(r.ba > 85 && /아파트|다세대|연립|주상복합|도시형/.test(r.u3 || ''))) return false;   // 집합주택 전용 85㎡ 초과 (단독·다가구는 건물 전체 면적이라 제외)
     if (tenSel.size && !tenPass(r)) return false;
     return true;
   });
