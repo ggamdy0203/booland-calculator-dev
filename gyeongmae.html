@@ -122,6 +122,13 @@
   .toast.show { opacity:1; }
 
   #adv { background:#fafbfc; }
+  .fbar { gap:6px 10px; padding:8px 12px; }
+  .fg { display:inline-flex; align-items:center; gap:5px; flex-wrap:wrap; padding:3px 8px 3px 4px; border:1px solid #e5e9f2; border-radius:22px; background:#f8fafc; }
+  .fgl { font-size:11px; font-weight:800; color:#64748b; padding:0 4px 0 6px; white-space:nowrap; }
+  .fg.ten .fgl { color:#5b21b6; }
+  .fbreak { flex-basis:100%; height:0; margin-top:-6px; }
+  .fbar .note { font-size:11px; color:#9ca3af; flex-basis:100%; padding-left:6px; }
+  .fbar .note:empty { display:none; }
   .sep { width:1px; height:20px; background:#d0d7e4; margin:0 2px; }
 
   /* 용도 복수선택 패널 */
@@ -160,31 +167,14 @@
   <span class="count" id="cnt">-</span>
 </div>
 
-<div class="bar" id="filters">
-  <span class="chip" data-type="apt">아파트</span>
-  <span class="chip" data-type="villa" title="다세대주택·연립주택·빌라">다세대</span>
-  <span class="chip" data-type="offi">오피스텔</span>
-  <span class="chip" data-preset="big85" title="아파트·다세대·연립·주상복합 중 전용면적 85㎡(국민주택규모) 초과 — 사업자가 팔 때 건물분 부가세가 붙어 입찰자가 적은 편">전용 85㎡ 초과</span>
-  <span class="sep"></span>
-  <span class="chip" data-rate="80">감정가 80% 이하</span>
-  <span class="chip" data-rate="60">감정가 60% 이하</span>
-  <span class="chip" data-rate="40">감정가 40% 이하</span>
-  <span class="chip" data-rate="20">감정가 20% 이하</span>
-  <span class="sep"></span>
-  <span class="chip" data-preset="clean" title="유치권·법정지상권·선순위·대항력·지분 등 특수조건 표시가 없는 물건만">특수조건 없음</span>
-  <span class="chip" data-preset="week" title="오늘부터 7일 안에 매각기일이 있는 물건">이번 주 매각</span>
-  <span class="chip" data-preset="resale" title="낙찰자가 대금을 내지 않아(미납) 다시 경매되는 물건 — 법원 비고·매각물건명세서에 「재매각」이 적힌 것. 보증금이 20~30%로 높아지는 경우가 많으니 확인하세요">미납 후 재매각</span>
-  <span class="chip" id="favChip" title="⭐ 관심물건으로 저장한 것만 보기">⭐ 관심물건만</span>
-  <button class="btn" id="advBtn">🔍 상세 필터 ▾</button>
-</div>
-<div class="bar" id="tenBar">
-  <span class="lb2" title="법원 현황조사서·문건접수내역 기준 — 하나만 고를 수 있습니다">👤 대항력 있는 임차인</span>
-  <span class="chip" data-ten="sus" title="대항력이 있어 보이지만 보증금이 미상이거나 배당요구를 안 한 임차인 → 실제로는 대항력이 없는(가장) 임차인일 수 있어 조사해 볼 물건">🎯 보증금 미상 또는 배당요구 안 함</span>
-  <span class="chip" data-ten="unk" title="대항력 있는 임차인 중 현황조사서에 보증금이 「미상」인 임차인">보증금 미상만</span>
-  <span class="chip" data-ten="nodr" title="대항력 있는 임차인 중 권리신고·배당요구 기록이 없는 임차인">배당요구 안 함만</span>
-  <span class="chip" data-ten="da" title="전입일이 말소기준권리보다 빠른 임차인이 있는 물건 전체">전체</span>
-  <span class="sep"></span>
-  <span class="chip" data-ten="iaLow" title="매각물건명세서의 인수 보증금이 현재 최저가보다 낮은 물건 — 낙찰대금으로 보증금을 다 배당받을 수도 있는 물건 (인수 보증금 적은 순으로 정렬)">인수 보증금 &lt; 최저가</span>
+<div class="bar fbar" id="filters">
+  <div class="fg "><span class="fgl">종류</span><span class="chip" data-type="apt">아파트</span><span class="chip" data-type="villa" title="다세대주택·연립주택·빌라">다세대</span><span class="chip" data-type="offi">오피스텔</span></div>
+  <div class="fg "><span class="fgl">면적</span><span class="chip" data-preset="big85" title="아파트·다세대·연립·주상복합 중 전용면적 85㎡(국민주택규모) 초과 — 사업자가 팔 때 건물분 부가세가 붙어 입찰자가 적은 편">전용 85㎡ 초과</span></div>
+  <div class="fg "><span class="fgl" title="최저가가 감정가의 몇 % 이하인지">최저가 (감정가 대비)</span><span class="chip" data-rate="80">80%↓</span><span class="chip" data-rate="60">60%↓</span><span class="chip" data-rate="40">40%↓</span><span class="chip" data-rate="20">20%↓</span></div>
+  <div class="fg "><span class="fgl">권리</span><span class="chip" data-preset="clean" title="유치권·법정지상권·선순위·대항력·지분 등 특수조건 표시가 없는 물건만">특수조건 없음</span><span class="chip" data-preset="resale" title="낙찰자가 대금을 내지 않아(미납) 다시 경매되는 물건 — 법원 비고·매각물건명세서에 「재매각」이 적힌 것. 보증금이 20~30%로 높아지는 경우가 많으니 확인하세요">미납 후 재매각</span><span class="chip" data-ten="iaLow" title="매각물건명세서의 인수 보증금이 현재 최저가보다 낮은 물건 — 낙찰대금으로 보증금을 다 배당받을 수도 있는 물건 (인수 보증금 적은 순으로 정렬)">인수 보증금 &lt; 최저가</span></div>
+  <span class="fbreak"></span>
+  <div class="fg ten"><span class="fgl">대항력 임차인</span><span class="chip" data-ten="sus" title="대항력이 있어 보이지만 보증금이 미상이거나 배당요구를 안 한 임차인 → 실제로는 대항력이 없는(가장) 임차인일 수 있어 조사해 볼 물건">🎯 보증금 미상 또는 배당요구 안 함</span><span class="chip" data-ten="unk" title="대항력 있는 임차인 중 현황조사서에 보증금이 「미상」인 임차인">보증금 미상</span><span class="chip" data-ten="nodr" title="대항력 있는 임차인 중 권리신고·배당요구 기록이 없는 임차인">배당요구 안 함</span><span class="chip" data-ten="da" title="전입일이 말소기준권리보다 빠른 임차인이 있는 물건 전체">전체</span></div>
+  <div class="fg "><span class="fgl">기타</span><span class="chip" data-preset="week" title="오늘부터 7일 안에 매각기일이 있는 물건">이번 주 매각</span><span class="chip" id="favChip" title="⭐ 관심물건으로 저장한 것만 보기">⭐ 관심물건만</span><button class="btn" id="advBtn">🔍 상세 필터 ▾</button></div>
   <span class="note" id="tenNote"></span>
 </div>
 <div class="bar" id="adv">
