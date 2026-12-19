@@ -1319,7 +1319,13 @@ def main():
     if '--photos' in sys.argv and not repick:
         last = sorted(f for f in os.listdir(OUT_DIR) if re.match(r'^\d{8}\.json$', f))
         age = (datetime.now(KST).date() - datetime.strptime(last[-1][:8], '%Y%m%d').date()).days if last else 99
-        if age >= LIST_EVERY:              # 목록이 묵었으면 (PC가 꺼져 있어 놓친 경우 포함) → 오늘 목록부터 새로 받음
+        partial = False
+        if last and age >= 1:
+            try:
+                partial = bool(json.load(open(os.path.join(OUT_DIR, last[-1]), encoding='utf-8')).get('partial'))
+            except (OSError, ValueError):
+                pass
+        if age >= LIST_EVERY or partial:   # 목록이 묵었거나, 지난번에 법원 차단으로 덜 받았으면 → 목록부터 다시
             log(f'마지막 목록이 {age}일 전({last[-1][:8] if last else "-"})이라 목록부터 새로 받습니다')
             sys.argv.remove('--photos')
     if '--photos' in sys.argv:          # 목록은 마지막 수집 결과 그대로, 사진만 더 받기
