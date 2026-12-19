@@ -543,7 +543,11 @@ def collect_tenants(items, court=None):
     today, until = (now + timedelta(days=1)).strftime('%Y-%m-%d'), (now + timedelta(days=15)).strftime('%Y-%m-%d')   # 매각 당일 물건은 법원이 곧 내려서 내일부터
     again = (now - timedelta(days=2)).strftime('%Y%m%d')
     cases = {}
-    for it in sorted(items, key=lambda r: (REGION_RANK.get(r['sd'], 9), r['dt'] or '9999')):
+    try:
+        rights = json.load(open(RIGHTS_PATH, encoding='utf-8'))
+    except (OSError, ValueError):
+        rights = {}
+    for it in sorted(items, key=lambda r: (r['u2'] != '주거용건물', REGION_RANK.get(r['sd'], 9), r['dt'] or '9999')):
         if it['u2'] not in ('주거용건물', '상업용및업무용') or not (today <= (it['dt'] or '') <= until):
             continue
         k = case_key(it)
@@ -551,7 +555,7 @@ def collect_tenants(items, court=None):
             continue
         tt = ten.get(k)
         # 아직 공개 전(빈 결과)이면 2일마다 다시, 받은 건 매각기일 사흘 전에 한 번 더 (배당요구 추가 반영)
-        if tt and tt.get('v') and (tt.get('L') or tt.get('n')) and not (tt.get('t', '0') < (now - timedelta(days=7)).strftime('%Y%m%d')):
+        if tt and tt.get('v') and (tt.get('L') or tt.get('n')):
             continue
         if tt and not tt.get('L') and not tt.get('n') and tt.get('t', '0') > again:
             continue
@@ -573,7 +577,10 @@ def collect_tenants(items, court=None):
             time.sleep(TENANT_DELAY)
             published = bool(cur.get('dlt_spotExmnOrdCntLst'))
             docs = []
-            if published:
+            base = ma_date((rights.get(k) or {}).get('ma') or it.get('ma'))
+            lessees = cur.get('dlt_ordTsLserLtn') or []
+            need_docs = any(not base or not ymd(r.get('mvinDtlCtt')) or ymd(r.get('mvinDtlCtt')) < base for r in lessees)
+            if published and need_docs:
                 docs = court_post(court, OFDOC_URL, {'dma_srchDlvrOfdocDts': {'cortOfcCd': bo, 'csNo': sa, 'srchFlag': 'F'}},
                                   'mf_wfm_mainFrame_sbm_selectPopUpOfdocDts').get('dlt_ofdocDtsLst') or []
                 time.sleep(TENANT_DELAY)
@@ -1224,7 +1231,7 @@ def ensure_daily_task():
     try:
         import subprocess
         ensure_startup()
-        flag = os.path.join(HERE, 'task_v2.flag')
+        flag = os.path.join(HERE, 'task_v3.flag')
         chk = subprocess.run(['schtasks', '/Query', '/TN', 'Booland Gyeongmae Daily'], capture_output=True, timeout=30)
         if chk.returncode == 0 and os.path.exists(flag):
             return
@@ -1232,14 +1239,14 @@ def ensure_daily_task():
         if not os.path.exists(pyw):
             pyw = sys.executable
         ps = ("$a=New-ScheduledTaskAction -Execute '%s' -Argument '\"%s\" --auto' -WorkingDirectory '%s'; "
-              "$t=New-ScheduledTaskTrigger -Daily -At 1:20pm; "
+              "$t=@((New-ScheduledTaskTrigger -Daily -At 8:20am),(New-ScheduledTaskTrigger -Daily -At 1:20pm),(New-ScheduledTaskTrigger -Daily -At 7:20pm)); "
               "$s=New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 3); "
               "Register-ScheduledTask -TaskName 'Booland Gyeongmae Daily' -Description '부랜드 경매: 매일 임차인 현황·대표사진 더 받기' -Action $a -Trigger $t -Settings $s -Force | Out-Null"
               ) % (pyw, os.path.join(HERE, 'collect_gyeongmae.py'), HERE)
         r = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], capture_output=True, timeout=60)
         if r.returncode == 0:
-            open(flag, 'w').write('2')
-        log('매일 13:20 자동 실행을 등록했습니다 (그 시간에 PC가 꺼져 있었으면 켜질 때 바로 돎)' if r.returncode == 0 else '매일 자동 실행 등록 실패 (사진더받기.bat 을 매일 직접 실행해 주세요)')
+            open(flag, 'w').write('3')
+        log('매일 08:20·13:20·19:20 자동 실행을 등록했습니다 (그 시간에 PC가 꺼져 있었으면 켜질 때 바로 돎)' if r.returncode == 0 else '매일 자동 실행 등록 실패 (사진더받기.bat 을 매일 직접 실행해 주세요)')
     except Exception as e:  # noqa: BLE001
         log(f'매일 자동 실행 등록 실패({e})')
 
@@ -1309,11 +1316,12 @@ def main():
     repick = '--repick' in sys.argv
     auto_mark = os.path.join(HERE, 'last_auto.txt')
     if '--auto' in sys.argv:            # 자동 실행(PC 켤 때·매일 13:20): 하루 한 번만
-        try:
-            if open(auto_mark).read().strip() == datetime.now(KST).strftime('%Y%m%d'):
-                log('오늘 자동 수집은 이미 끝났습니다')
+        try:                            # 하루 세 번(4시간 넘게 간격) — 임차인 현황은 법원이 한 번에 300건쯤에서 막아서 나눠 받음
+            last_t = float(open(auto_mark).read().strip())
+            if time.time() - last_t < 4 * 3600:
+                log('최근 4시간 안에 자동 수집을 했습니다 — 이번엔 건너뜁니다')
                 return
-        except OSError:
+        except (OSError, ValueError):
             pass
         sys.argv.append('--photos')     # 기본은 사진·임차인 더 받기 — 목록이 묵었으면 아래에서 목록부터
     if repick and '--photos' not in sys.argv:
@@ -1376,7 +1384,7 @@ def main():
         if after != before or '--photos' in sys.argv:   # (다시 고르기는 파일 수가 그대로라 --photos 로 항상 올림)
             save_and_upload()                   # 새로 받은 사진 반영
     if '--auto' in sys.argv:
-        open(auto_mark, 'w').write(datetime.now(KST).strftime('%Y%m%d'))
+        open(auto_mark, 'w').write(str(time.time()))
     log(f'끝 ({int(time.time() - t0)}초)')
 
 
