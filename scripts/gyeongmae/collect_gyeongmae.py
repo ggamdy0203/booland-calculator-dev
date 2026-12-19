@@ -1221,21 +1221,50 @@ def ensure_daily_task():
         return
     try:
         import subprocess
+        ensure_startup()
+        flag = os.path.join(HERE, 'task_v2.flag')
         chk = subprocess.run(['schtasks', '/Query', '/TN', 'Booland Gyeongmae Daily'], capture_output=True, timeout=30)
-        if chk.returncode == 0:
+        if chk.returncode == 0 and os.path.exists(flag):
             return
         pyw = sys.executable.replace('python.exe', 'pythonw.exe')
         if not os.path.exists(pyw):
             pyw = sys.executable
-        ps = ("$a=New-ScheduledTaskAction -Execute '%s' -Argument '\"%s\" --photos' -WorkingDirectory '%s'; "
+        ps = ("$a=New-ScheduledTaskAction -Execute '%s' -Argument '\"%s\" --auto' -WorkingDirectory '%s'; "
               "$t=New-ScheduledTaskTrigger -Daily -At 1:20pm; "
               "$s=New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 3); "
               "Register-ScheduledTask -TaskName 'Booland Gyeongmae Daily' -Description '부랜드 경매: 매일 임차인 현황·대표사진 더 받기' -Action $a -Trigger $t -Settings $s -Force | Out-Null"
               ) % (pyw, os.path.join(HERE, 'collect_gyeongmae.py'), HERE)
         r = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], capture_output=True, timeout=60)
-        log('매일 13:20 「임차인 현황·대표사진 더 받기」 자동 실행을 등록했습니다' if r.returncode == 0 else '매일 자동 실행 등록 실패 (사진더받기.bat 을 매일 직접 실행해 주세요)')
+        if r.returncode == 0:
+            open(flag, 'w').write('2')
+        log('매일 13:20 자동 실행을 등록했습니다 (그 시간에 PC가 꺼져 있었으면 켜질 때 바로 돎)' if r.returncode == 0 else '매일 자동 실행 등록 실패 (사진더받기.bat 을 매일 직접 실행해 주세요)')
     except Exception as e:  # noqa: BLE001
         log(f'매일 자동 실행 등록 실패({e})')
+
+
+def ensure_startup():
+    """PC를 켜고 로그인하면 3분 뒤 자동으로 수집기를 돌림 (시작프로그램 폴더에 작은 실행 파일 하나, 관리자 권한 필요 없음)"""
+    try:
+        sd = os.path.join(os.environ.get('APPDATA', ''), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup')
+        if not os.path.isdir(sd):
+            return
+        pyw = sys.executable.replace('python.exe', 'pythonw.exe')
+        if not os.path.exists(pyw):
+            pyw = sys.executable
+        q = '"'
+        cmd = q * 2 + pyw + q * 2 + ' ' + q * 2 + os.path.join(HERE, 'collect_gyeongmae.py') + q * 2 + ' --auto'
+        vbs = 'WScript.Sleep 180000\r\nCreateObject("WScript.Shell").Run "' + cmd + '", 0, False\r\n'
+        path = os.path.join(sd, 'booland-gyeongmae.vbs')
+        old = open(path, encoding='utf-16').read() if os.path.exists(path) else ''
+        if old.replace('\r\n', '\n') != vbs.replace('\r\n', '\n'):
+            with open(path, 'w', encoding='utf-16', newline='') as f:
+                f.write(vbs)
+            log('PC를 켜면 3분 뒤 자동으로 수집기가 돌도록 시작프로그램에 등록했습니다')
+    except Exception as e:  # noqa: BLE001
+        log(f'시작프로그램 등록 실패({e})')
+
+
+LIST_EVERY = 2          # 목록(전체 물건)은 이틀에 한 번 새로 받음 — 매일 받으면 법원이 막을 수 있어서
 
 
 SELF_URL = 'https://raw.githubusercontent.com/ggamdy0203/booland-calculator-dev/main/scripts/gyeongmae/collect_gyeongmae.py'
@@ -1276,12 +1305,21 @@ def main():
     t0 = time.time()
     os.makedirs(OUT_DIR, exist_ok=True)
     repick = '--repick' in sys.argv
+    auto_mark = os.path.join(HERE, 'last_auto.txt')
+    if '--auto' in sys.argv:            # 자동 실행(PC 켤 때·매일 13:20): 하루 한 번만
+        try:
+            if open(auto_mark).read().strip() == datetime.now(KST).strftime('%Y%m%d'):
+                log('오늘 자동 수집은 이미 끝났습니다')
+                return
+        except OSError:
+            pass
+        sys.argv.append('--photos')     # 기본은 사진·임차인 더 받기 — 목록이 묵었으면 아래에서 목록부터
     if repick and '--photos' not in sys.argv:
         sys.argv.append('--photos')        # 다시 고르기도 목록은 그대로
     if '--photos' in sys.argv and not repick:
         last = sorted(f for f in os.listdir(OUT_DIR) if re.match(r'^\d{8}\.json$', f))
         age = (datetime.now(KST).date() - datetime.strptime(last[-1][:8], '%Y%m%d').date()).days if last else 99
-        if age >= 6:                       # 월요일 자동 수집을 PC가 꺼져 있어 놓쳤으면 → 오늘 목록부터 새로 받음
+        if age >= LIST_EVERY:              # 목록이 묵었으면 (PC가 꺼져 있어 놓친 경우 포함) → 오늘 목록부터 새로 받음
             log(f'마지막 목록이 {age}일 전({last[-1][:8] if last else "-"})이라 목록부터 새로 받습니다')
             sys.argv.remove('--photos')
     if '--photos' in sys.argv:          # 목록은 마지막 수집 결과 그대로, 사진만 더 받기
@@ -1329,6 +1367,8 @@ def main():
         after = len(os.listdir(PHOTO_DIR)) if os.path.isdir(PHOTO_DIR) else 0
         if after != before or '--photos' in sys.argv:   # (다시 고르기는 파일 수가 그대로라 --photos 로 항상 올림)
             save_and_upload()                   # 새로 받은 사진 반영
+    if '--auto' in sys.argv:
+        open(auto_mark, 'w').write(datetime.now(KST).strftime('%Y%m%d'))
     log(f'끝 ({int(time.time() - t0)}초)')
 
 
