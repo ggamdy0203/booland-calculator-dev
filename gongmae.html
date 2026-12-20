@@ -126,6 +126,14 @@
   .fg { display:inline-flex; align-items:center; gap:5px; flex-wrap:wrap; padding:3px 8px 3px 4px; border:1px solid #e5e9f2; border-radius:22px; background:#f8fafc; }
   .fgl { font-size:11px; font-weight:800; color:#64748b; padding:0 4px 0 6px; white-space:nowrap; }
   .sep { width:1px; height:20px; background:#d0d7e4; margin:0 2px; }
+  .fg.ten .fgl { color:#5b21b6; }
+  .fbreak { flex-basis:100%; height:0; margin-top:-6px; }
+  .fbar .note { font-size:11px; color:#9ca3af; flex-basis:100%; padding-left:6px; }
+  .fbar .note:empty { display:none; }
+  .tn { display:inline-block; padding:0 6px; margin:1px 2px 1px 0; border-radius:8px; font-size:10.5px; font-weight:700; background:#ede9fe; color:#5b21b6; }
+  .tn.w { background:#fee2e2; color:#991b1b; }
+  .tn.ok { background:#dcfce7; color:#166534; }
+  .tn.ia { background:#fff7ed; color:#9a3412; }
 
   /* 용도 복수선택 패널 */
   #usePanel { background:white; border-bottom:1px solid var(--border); max-height:46vh; overflow:auto; }
@@ -167,8 +175,12 @@
   <div class="fg "><span class="fgl">종류</span><span class="chip" data-type="apt">아파트</span><span class="chip" data-type="villa" title="다세대주택·연립주택·빌라">다세대</span><span class="chip" data-type="offi">오피스텔</span></div>
   <div class="fg "><span class="fgl">면적</span><span class="chip" data-preset="big85" title="아파트·다세대·연립·주상복합 중 건물(전용) 85㎡(국민주택규모) 초과 — 사업자가 팔 때 건물분 부가세가 붙어 입찰자가 적은 편">전용 85㎡ 초과</span></div>
   <div class="fg "><span class="fgl">최저가 (감정가 대비)</span><span class="chip" data-rate="80">80%↓</span><span class="chip" data-rate="60">60%↓</span><span class="chip" data-rate="40">40%↓</span><span class="chip" data-rate="20">20%↓</span></div>
+  <div class="fg "><span class="fgl">권리</span><span class="chip" data-preset="clean" title="지분·일괄입찰·미등기·일부·공유 표시가 없고, 대항력 있는 임차인·임차권등기도 확인되지 않은 물건만">특수조건 없음</span><span class="chip" data-ten="iaLow" title="압류재산 중 배분요구를 안 한 대항력 임차인의 보증금(매수인이 떠안는 돈)이 현재 최저가보다 낮은 물건 (적은 순으로 정렬)">인수 보증금 &lt; 최저가</span></div>
+  <span class="fbreak"></span>
+  <div class="fg ten"><span class="fgl" title="온비드가 임대차·등기 정보를 주는 압류재산만 해당">대항력 임차인 (압류재산)</span><span class="chip" data-ten="sus" title="대항력이 있어 보이지만 보증금이 미상이거나 배분요구를 안 한 임차인 → 실제로는 대항력이 없는(가장) 임차인일 수 있어 조사해 볼 물건">🎯 보증금 미상 또는 배분요구 안 함</span><span class="chip" data-ten="unk" title="대항력 있는 임차인·전입세대주 중 보증금이 미상">보증금 미상</span><span class="chip" data-ten="nodr" title="대항력 있는 임차인 중 배분요구를 안 한 임차인 (배분요구 현황은 입찰 7일 전부터 공개)">배분요구 안 함</span><span class="chip" data-ten="da" title="전입일이 말소기준권리보다 빠른 임차인이 있는 물건 전체">전체</span></div>
   <div class="fg "><span class="fgl">공매 구분</span><span class="chip" data-preset="bankrupt">파산공매</span><span class="chip" id="pvoChip" title="입찰 회차가 끝나 수의계약으로만 살 수 있는 물건도 함께 보기">＋ 수의계약 물건</span></div>
-  <div class="fg "><span class="fgl">기타</span><span class="chip" id="favChip" title="⭐ 관심물건으로 저장한 것만 보기">⭐ 관심물건만</span><button class="btn" id="advBtn">🔍 상세 필터 ▾</button></div>
+  <div class="fg "><span class="fgl">기타</span><span class="chip" data-preset="week" title="오늘부터 7일 안에 입찰이 시작되는 물건">이번 주 입찰</span><span class="chip" id="favChip" title="⭐ 관심물건으로 저장한 것만 보기">⭐ 관심물건만</span><button class="btn" id="advBtn">🔍 상세 필터 ▾</button></div>
+  <span class="note" id="tenNote"></span>
 </div>
 <div class="bar" id="adv">
   <details class="dd" id="kdDD"><summary class="btn">재산구분 ▾</summary><div class="menu" id="kdMenu"></div></details>
@@ -205,6 +217,7 @@
         <option value="ba:-1">건물 넓은 순</option>
         <option value="la:-1">토지 넓은 순</option>
         <option value="id:1">공매번호 순</option>
+        <option value="ia:1">인수 보증금 적은 순</option>
       </select>
     </div>
     <div id="cards"></div>
@@ -292,6 +305,7 @@ function popupHtml(r) {
       ${r.rd.slice(0,4).map(x => `<div class="mini" style="margin:0"><span>${esc(x[0])} ${x[1] ? esc(x[1].slice(5,10).replace('-', '.')) : '(미정)'}</span><b>${x[2] != null ? BOO.ok(x[2]) : '-'}${x[2] != null && r.ap ? ` <span style="color:${BOO.rtColor(Math.round(x[2] * 100 / r.ap))}">${Math.round(x[2] * 100 / r.ap)}%</span>` : ''}</b></div>`).join('')}
     </div>` : ''}
     ${r.org ? `<div class="mini"><span>담당</span><b>${esc(r.org)}</b></div>` : ''}
+    ${r.tx ? `<div style="margin-top:6px"><div style="font-size:11px;color:#6b7280;margin-bottom:2px">임차인 (온비드 임대차·등기 정보 — 입찰 전 공매재산명세서 확인)</div>${tenHtml(r, true)}</div>` : ''}
     ${r.ga ? `<div style="color:#92400e;margin-top:4px;font-size:11.5px">📍 지번이 없는 물건이라 동네 중심에 대략 표시했습니다</div>` : ''}
     <div class="acts">
       <button class="go" onclick="sendToCalc('${esc(r.id)}')">수익률 분석으로</button>
@@ -338,6 +352,14 @@ async function loadFile(date) {
   const r = await fetch(`${DATA_ROOT}data/gongmae/${date}.json`);
   const d = await r.json();
   ALL = d.items.map(x => ({ ...x, _s: `${x.id} ${x.nm} ${x.org || ''} ${x.rq || ''}`.toLowerCase() }));
+  // 압류재산 임차인·등기 요약 (PC 수집기가 온비드에서 받아 올림) — 없으면 그냥 넘어감
+  try {
+    const rr = await fetch(DATA_ROOT + 'data/gongmae/rights.json?t=' + Date.now(), { cache:'no-store' });
+    if (rr.ok) {
+      const R = (await rr.json()).items || {};
+      ALL.forEach(x => { const t = R[x.id]; if (t) { x.tx = 1; x.tn = t.L || []; x.mb = t.mb; x.rls = t.rls; if (t.ia) x.ia = t.ia; } });
+    }
+  } catch (_) {}
   $('notice').style.display = d.source === 'sample' ? '' : 'none';
   $('notice').innerHTML = '🧪 시험용 자료입니다 (2026-11-30 온비드 공개 자료). 자동 수집이 시작되면 매주 월요일 새 자료로 바뀝니다.';
   buildOptions();
@@ -427,6 +449,35 @@ const TYPE_TEST = {
 const types = new Set();
 let rateMax = null;
 let showPvo = false;  // 수의계약만 가능한 물건 보기   // 감정가 대비 최저가 비율 상한 (80/60/40/20)
+// 임차인 조건 (압류재산): 고른 조건을 「같은 임차인 한 명」이 만족하는 물건
+const tenSel = new Set();
+const TEN_TEST = {
+  da:   t => t.a === 1,
+  sus:  t => t.a === 1 && (t.d === -1 || (t.r === 0 && !t.g)),
+  unk:  t => t.a === 1 && t.d === -1,
+  nodr: t => t.a === 1 && t.r === 0 && !t.g,
+};
+function tenPass(r) {
+  if (tenSel.has('iaLow') && !(r.ia > 0 && r.mn > 0 && r.ia < r.mn)) return false;
+  const k = [...tenSel].find(x => TEN_TEST[x]);
+  return !k || (r.tn || []).some(TEN_TEST[k]);
+}
+const DIRTY_NM = /지분|미등기|일부|공유|법정지상|유치권|분묘|제시외/;
+const isClean = r => r.sh !== 'Y' && r.bt !== 'Y' && !DIRTY_NM.test(r.nm || '') && !(r.tn || []).some(t => t.a === 1 || t.g);
+const tenDate = d => d ? d.slice(2).replace(/-/g, '.') : '미상';
+function tenHtml(r, full) {
+  if (!r.tx) return '';
+  const L = r.tn || [];
+  if (!L.length) return `<span class="tn ok" title="온비드 임대차 정보(감정평가서·배분요구서 기준)에 임차인이 없음">임차인 없음</span>`;
+  const out = L.map(t => {
+    const bad = t.a === 1 && ((t.r === 0 && !t.g) || t.d === -1);
+    const who = t.k === '전입세대주' ? '전입세대주' : (t.k || '임차인');
+    const parts = [who, t.a === 1 ? '대항력' : t.a === 0 ? '대항력 없음' : '', t.g ? '임차권등기' : t.r === 0 ? '배분요구 X' : t.r === 1 ? '배분요구 O' : '', t.d === -1 ? '보증금 미상' : `보증금 ${BOO.ok(t.d)}${t.mo ? ` / 월 ${BOO.ok(t.mo)}` : ''}`];
+    const tip = `${t.k === '전입세대주' ? '전입세대 열람에 나온 세대주 — 임차인인지 소유자 가족인지는 현장 확인 필요 · ' : ''}전입 ${tenDate(t.m)} · 확정일자 ${t.f ? tenDate(t.f) : '없음·미상'} · 말소기준권리 ${tenDate(r.mb)}${t.r == null ? ' · 배분요구 현황은 입찰 7일 전부터 공개' : ''} (온비드 임대차·등기·배분요구 정보 기준)`;
+    return `<span class="tn ${bad ? 'w' : ''}" title="${esc(tip)}">${parts.filter(Boolean).join(' · ')}${full ? ` <span style="font-weight:400">(전입 ${tenDate(t.m)}${t.f ? ', 확정 ' + tenDate(t.f) : ''})</span>` : ''}</span>`;
+  }).join('');
+  return out + (r.ia ? `<span class="tn ia" title="배분요구를 안 한 대항력 임차인 보증금 — 낙찰자가 떠안을 수 있는 돈">인수 보증금 ${BOO.ok(r.ia)}</span>` : '');
+}
 function applyFilters(redrawMap = true) {
   const q = $('q').value.trim().toLowerCase();
   const eok = id => { const v = parseFloat($(id).value); return isNaN(v) ? null : v * 1e8; };
@@ -435,6 +486,8 @@ function applyFilters(redrawMap = true) {
   const bsFrom = $('bsFrom').value, bsTo = $('bsTo').value;
   const sd = $('sdSel').value, sgg = $('sggSel').value, st = $('stSel').value, org = $('orgSel').value;
   const noShare = $('noShare').checked, noBatch = $('noBatch').checked;
+  const ymd = t => new Date(t - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  const today = ymd(Date.now()), wk = ymd(Date.now() + 7 * 864e5);
 
   PRE_BOUNDS = ALL.filter(r => {
     if (q && !q.split(/\s+/).every(w => r._s.includes(w))) return false;
@@ -460,6 +513,9 @@ function applyFilters(redrawMap = true) {
     if (rateMax != null && !(r.rt != null && r.rt <= rateMax)) return false;
     if (preset.has('bankrupt') && r.kd !== '파산자산') return false;
     if (preset.has('big85') && !(r.ba > 85 && /아파트|다세대|연립|주상복합|도시형/.test(r.u3 || ''))) return false;   // 집합주택 건물면적 85㎡ 초과
+    if (preset.has('clean') && !isClean(r)) return false;
+    if (preset.has('week') && !(r.bs && r.bs.slice(0,10) >= today && r.bs.slice(0,10) <= wk)) return false;
+    if (tenSel.size && !tenPass(r)) return false;
     return true;
   });
   let list = PRE_BOUNDS;
@@ -469,6 +525,11 @@ function applyFilters(redrawMap = true) {
   renderTable();
   if (redrawMap) drawMarkers();
   const noGeo = PRE_BOUNDS.filter(r => r.lat == null).length;
+  const sdNow = $('sdSel').value, inSd = r => !sdNow || r.sd === sdNow;
+  const d45 = ymd(Date.now() + 45 * 864e5);
+  const cand = ALL.filter(r => inSd(r) && r.kd === '압류재산' && r.u1 === '부동산' && r.u2 !== '토지' && r.bs && r.bs.slice(0,10) >= today && r.bs.slice(0,10) <= d45).length;
+  const txIn = ALL.filter(r => inSd(r) && r.tx).length;
+  $('tenNote').textContent = `압류재산 임차인 확인 ${txIn.toLocaleString('ko-KR')}건${sdNow ? ` (${sdNow})` : ''} / 45일 안에 입찰하는 압류재산 ${cand.toLocaleString('ko-KR')}건 — PC 수집기가 매일 영남부터 채웁니다. 신탁·국유재산 등은 온비드가 임차인 정보를 주지 않아 임차인 조건에 안 걸립니다`;
   $('cnt').textContent = `${VIEW.length.toLocaleString('ko-KR')}건` + (VIEW.length !== ALL.length ? ` / 전체 ${ALL.length.toLocaleString('ko-KR')}` : '') + (noGeo ? ` · 위치없음 ${noGeo}` : '');
 }
 
@@ -543,6 +604,7 @@ function cardHtml(r) {
       <div class="ad" title="${esc(r.nm)}">${esc(r.nm)}</div>
       ${areaHtml(r) ? `<div class="ar">${areaHtml(r)}</div>` : ''}
       ${r.org ? `<div class="org">${esc(r.org)}</div>` : ''}
+      ${r.tx ? `<div class="sps">${tenHtml(r)}</div>` : ''}
       ${BOO.favMemo(r)}
       ${BOO.tools(r)}
     </div>
@@ -720,6 +782,15 @@ document.querySelectorAll('[data-preset]').forEach(c => c.addEventListener('clic
   c.classList.toggle('on', preset.has(k));
   applyFilters();
 }));
+document.querySelectorAll('[data-ten]').forEach(c => c.addEventListener('click', () => {
+  const k = c.dataset.ten;
+  const on = !tenSel.has(k);
+  if (TEN_TEST[k]) Object.keys(TEN_TEST).forEach(x => tenSel.delete(x));   // 대항력 조건은 하나만
+  on ? tenSel.add(k) : tenSel.delete(k);
+  document.querySelectorAll('[data-ten]').forEach(x => x.classList.toggle('on', tenSel.has(x.dataset.ten)));
+  if (k === 'iaLow' && on) { sortKey = 'ia'; sortDir = 1; $('sortSel').value = 'ia:1'; }
+  applyFilters();
+}));
 $('sortSel').addEventListener('change', e => {
   const [k, d] = e.target.value.split(':'); sortKey = k; sortDir = +d;
   VIEW = sortList(VIEW); shown = PAGE; renderTable();
@@ -741,7 +812,8 @@ $('resetBtn').addEventListener('click', () => {
   sel.kd.clear(); sel.u2.clear(); preset.clear(); types.clear(); rateMax = null;
   $('sortSel').value = 'bs:1'; sortKey = 'bs'; sortDir = 1;
   showPvo = false; $('pvoChip').classList.remove('on');
-  document.querySelectorAll('[data-preset],[data-type],[data-rate]').forEach(c => c.classList.remove('on'));
+  tenSel.clear();
+  document.querySelectorAll('[data-preset],[data-type],[data-rate],[data-ten]').forEach(c => c.classList.remove('on'));
   renderUsePanel();
   document.querySelectorAll('.menu input').forEach(i => i.checked = false);
   buildSgg(); applyFilters();

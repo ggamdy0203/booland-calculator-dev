@@ -612,6 +612,177 @@ def collect_tenants(items, court=None):
     log(f'임차인 현황 {n}건 확인 (저장 {len(ten)}건)')
 
 
+# ── 공매(온비드) 압류재산 임차인·등기 요약 ─────────────────────────
+#  온비드 물건 상세 화면이 불러오는 「임대차 정보」「등기사항증명서 주요정보」「배분요구 및 채권신고현황」을
+#  한 건씩 받아 이름 없이 요약 → data/gongmae/rights.json 으로 올림 (공매 탭의 임차인 조건에 씀)
+#  · 압류재산(세금 체납)만 온비드가 이 정보를 줌. 신탁 공매 등은 없음
+#  · 배분요구 현황은 입찰 시작 7일 전부터 공개 → 그때 한 번 더 받음
+GM_PATH = os.path.join(HERE, 'gongmae_rights.json')
+GM_MAX = int(os.environ.get('GM_MAX', '250'))          # 한 번 실행에 확인할 최대 물건 수
+GM_DELAY = 2.0                                         # 온비드 요청 사이 쉬는 시간(초)
+GM_DTL = 'https://www.onbid.co.kr/op/cltrpbancinf/cltrdtl/CltrDtlController/'
+GM_LIST = 'https://raw.githubusercontent.com/ggamdy0203/booland-calculator-dev/main/data/gongmae/'
+GM_BASE_RE = re.compile(r'근저당|저당|압류|가압류|위임기관|담보가등기|경매')   # 말소기준권리가 될 수 있는 것
+
+
+def gm_post(path, data):
+    req = urllib.request.Request(GM_DTL + path, data=urllib.parse.urlencode(data).encode('utf-8'), headers={
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36',
+        'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest',
+        'Referer': 'https://www.onbid.co.kr/'})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return r.read().decode('utf-8', 'ignore')
+
+
+def gm_rows(html, caption):
+    """caption 이 붙은 표의 행 → 칸 글자 목록"""
+    i = html.find(caption)
+    if i < 0:
+        return None
+    j = html.find('</table>', i)
+    body = html[i:j]
+    out = []
+    for tr in re.findall(r'<tr[^>]*scrop="row"[^>]*>(.*?)</tr>', body, re.S):
+        cells = [re.sub(r'<[^>]+>|&nbsp;', ' ', c) for c in re.findall(r'<td[^>]*>(.*?)</td>', tr, re.S)]
+        cells = [re.sub(r'\s+', ' ', c).strip() for c in cells]
+        if cells and not (len(cells) == 1 and '조회된 결과가 없습니다' in cells[0]):
+            out.append(cells)
+    return out
+
+
+def gm_won(s):
+    s = re.sub(r'[^\d]', '', s or '')
+    return int(s) if s else -1
+
+
+def gm_date(s):
+    m = re.search(r'(\d{4})-(\d{2})-(\d{2})', s or '')
+    return f'{m.group(1)}-{m.group(2)}-{m.group(3)}' if m else ''
+
+
+def gm_fetch(it):
+    """한 물건: 임대차·등기 (+ 입찰 7일 전부터는 배분요구) → 이름 없는 요약"""
+    base = {'cltrScrnGrpCd': '0001', 'cltrPrptDivCd': it.get('kc') or '0007', 'onbidCltrno': it['no'],
+            'onbidPbancNo': it['pb'], 'pbctNo': it['pn'], 'pbctCdtnNo': it['cn']}
+    q = {**base, 'pageUnit': 30, 'pageIndex': 1, 'viewMode': 'PC', '_page_load_flag': 'true'}
+    les = gm_rows(gm_post('inqLeasInfClg.do', q), '임대차 정보 테이블')
+    time.sleep(GM_DELAY)
+    reg = gm_rows(gm_post('inqRgstMtrsCrtiClg.do', q), '등기사항증명서 주요정보 테이블')
+    if les is None and reg is None:
+        raise RuntimeError('온비드 응답에 임대차·등기 표가 없음')
+    bond, rls = None, 'CLOSE'
+    days = (datetime.strptime(it['bs'][:10], '%Y-%m-%d').date() - datetime.now(KST).date()).days if it.get('bs') else 99
+    if days <= 7:                                       # 배분요구 현황은 입찰 시작 7일 전부터 공개
+        time.sleep(GM_DELAY)
+        page = gm_post('mvmnCltrDtl.do', base)
+        m = re.search(r"szrPrptRls\s*=\s*'(\w+)'", page)
+        rls = m.group(1) if m else 'CLOSE'
+        if rls == 'OPEN':
+            f = re.search(r'<form[^>]*id="srchCltrDtlFrm".*?</form>', page, re.S)
+            p = {}
+            for tag in re.findall(r'<input[^>]*>', f.group(0) if f else ''):
+                n, v = re.search(r'name="([^"]+)"', tag), re.search(r'value="([^"]*)"', tag)
+                if n:
+                    p[n.group(1)] = v.group(1) if v else ''
+            time.sleep(GM_DELAY)
+            bond = gm_rows(gm_post('inqBondDclrPscdClg.do', {**base, **p, 'pageUnit': 30, 'pageIndex': 1, 'viewMode': 'PC',
+                                                              '_page_load_flag': 'true', 'szrPrptRls': 'OPEN'}),
+                           '배분요구 및 채권신고현황 테이블') or []
+    reg = reg or []
+    # 말소기준권리: 근저당·저당·압류·가압류·담보가등기 중 가장 빠른 날짜
+    bases = sorted(gm_date(r[3]) for r in reg if len(r) >= 4 and GM_BASE_RE.search(r[1]) and gm_date(r[3]))
+    mb = bases[0] if bases else ''
+    lease_reg = any('임차권' in r[1] for r in reg if len(r) >= 2)
+    # 배분요구한 사람 (성씨 첫 글자) — 이름은 온비드가 이미 가려서 줌
+    claim_sn = {r[2][:1] for r in (bond or []) if len(r) >= 6 and gm_date(r[5]) and r[2][:1]}
+    lease_claim = sum(1 for r in (bond or []) if len(r) >= 6 and gm_date(r[5]) and re.search(r'임차|임대', r[1]))
+    L = []
+    rows = [r for r in (les or []) if len(r) >= 7 and (gm_date(r[6]) or gm_date(r[5]) or gm_won(r[2]) > 0)]   # 아무 정보 없는 칸(임차인 미상 표시)은 뺌
+    ten_mv = {gm_date(r[6]) for r in rows if r[0] != '전입세대주'}
+    rows = [r for r in rows if not (r[0] == '전입세대주' and gm_date(r[6]) in ten_mv)]   # 같은 날 전입한 임차인과 한 세대
+    for r in rows:
+        mv = gm_date(r[6])
+        x = {'k': r[0] or '임차인', 'd': gm_won(r[2]), 'f': gm_date(r[5]), 'm': mv}
+        mo = gm_won(r[3])
+        if mo > 0:
+            x['mo'] = mo
+        x['a'] = (1 if mv < mb else 0) if (mv and mb) else None
+        if bond is not None:
+            x['r'] = 1 if (r[1][:1] and r[1][:1] in claim_sn) or (len(rows) == 1 and lease_claim) else 0
+        if lease_reg:
+            x['g'] = 1
+        L.append(x)
+    ia = sum(x['d'] for x in L if x.get('a') == 1 and x['d'] > 0 and x.get('r') != 1)   # 배분요구 안 한 대항력 임차인 보증금 = 매수인이 떠안음
+    out = {'t': datetime.now(KST).strftime('%Y%m%d'), 'bs': (it.get('bs') or '')[:10], 'rls': rls, 'mb': mb, 'L': L}
+    if ia:
+        out['ia'] = ia
+    return out
+
+
+def collect_gongmae(conf):
+    """공매 압류재산 임차인·등기 요약 받기 → 저장소 data/gongmae/rights.json"""
+    try:
+        idx = json.loads(urllib.request.urlopen(GM_LIST + 'index.json?t=' + str(int(time.time())), timeout=60).read())
+        date = idx['files'][0]['date']
+        items = json.loads(urllib.request.urlopen(GM_LIST + f'{date}.json', timeout=300).read())['items']
+    except Exception as e:  # noqa: BLE001
+        log(f'공매 목록을 못 받아서 공매 임차인 확인은 건너뜁니다 ({e})')
+        return
+    try:
+        cache = json.load(open(GM_PATH, encoding='utf-8'))
+    except (OSError, ValueError):
+        cache = {}
+    now = datetime.now(KST)
+    today, until = now.strftime('%Y-%m-%d'), (now + timedelta(days=45)).strftime('%Y-%m-%d')
+    stale = (now - timedelta(days=10)).strftime('%Y%m%d')
+    todo = []
+    for it in sorted(items, key=lambda r: (REGION_RANK.get(r.get('sd'), 9), r.get('bs') or '9')):
+        if it.get('kd') != '압류재산' or it.get('u1') != '부동산' or it.get('u2') == '토지' or it.get('pvo'):
+            continue
+        if not (it.get('no') and it.get('pb') and it.get('pn') and it.get('cn')):
+            continue
+        if not (today <= (it.get('bs') or '')[:10] <= until):
+            continue
+        c = cache.get(it['id'])
+        days = (datetime.strptime(it['bs'][:10], '%Y-%m-%d').date() - now.date()).days
+        need = (not c or c.get('t', '0') < stale or c.get('bs') != it['bs'][:10]
+                or (days <= 7 and c.get('rls') != 'OPEN' and c.get('t') != now.strftime('%Y%m%d')))
+        if need:
+            todo.append(it)
+    log(f'공매 압류재산 임차인·등기 확인: 받을 물건 {len(todo)}건 (이번에 최대 {GM_MAX}건, 영남부터)')
+    done = fail = 0
+    for it in todo[:GM_MAX]:
+        try:
+            cache[it['id']] = gm_fetch(it)
+            done += 1
+            fail = 0
+        except Exception as e:  # noqa: BLE001
+            fail += 1
+            log(f'  {it["id"]} 실패 ({e})')
+            if fail >= 3:
+                log('  온비드 응답이 연달아 실패해서 이번엔 여기서 멈춥니다 (다음 실행 때 이어서)')
+                break
+            time.sleep(10)
+        if done and done % 50 == 0:
+            log(f'  {done}건 확인')
+            json.dump(cache, open(GM_PATH, 'w', encoding='utf-8'), ensure_ascii=False)
+        time.sleep(GM_DELAY)
+    keep = (now - timedelta(days=3)).strftime('%Y-%m-%d')
+    cache = {k: v for k, v in cache.items() if v.get('bs', '9') >= keep}     # 입찰 끝난 물건은 정리
+    json.dump(cache, open(GM_PATH, 'w', encoding='utf-8'), ensure_ascii=False)
+    log(f'공매 압류재산 {done}건 새로 확인 (보관 {len(cache)}건)')
+    if not conf.get('github_token') or not cache:
+        return
+    pub = {'updated': now.isoformat(timespec='seconds'), 'items': {k: {x: v[x] for x in ('mb', 'L', 'ia', 'rls') if x in v} for k, v in cache.items()}}
+    try:
+        gh = GitHub(conf['github_token'].strip(), conf.get('repo') or 'ggamdy0203/booland-calculator-dev')
+        gh.commit({'data/gongmae/rights.json': json.dumps(pub, ensure_ascii=False, separators=(',', ':')).encode('utf-8')}, [],
+                  f'공매 압류재산 임차인·등기 요약 {len(cache)}건')
+        log('공매 임차인 요약 올리기 완료')
+    except Exception as e:  # noqa: BLE001
+        log(f'공매 임차인 요약 올리기 오류({e})')
+
+
 def merge_spec(it, L):
     """현황조사서(보증금 미상)와 매각물건명세서 요약(인수 보증금·임차권등기)을 한 사람 정보로 합침"""
     da = [x for x in L if x.get('a') == 1]
@@ -1373,6 +1544,11 @@ def main():
             save_and_upload()                   # 임차인 현황 먼저 반영
         except Exception as e:  # noqa: BLE001
             log(f'임차인 현황 받기 중 오류({e})')
+        if not local_only:
+            try:
+                collect_gongmae(conf)           # 공매 압류재산 임차인·등기 (온비드)
+            except Exception as e:  # noqa: BLE001
+                log(f'공매 임차인 확인 중 오류({e})')
         ensure_daily_task()
     if '--no-photos' not in sys.argv:
         before = len(os.listdir(PHOTO_DIR)) if os.path.isdir(PHOTO_DIR) else 0
