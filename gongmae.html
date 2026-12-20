@@ -182,6 +182,7 @@
   <span class="grp"><span class="lb">유찰 ≥</span><input type="number" id="ufMin" min="0" step="1" placeholder="회">회</span>
   <span class="grp"><span class="lb">입찰시작</span><input type="date" id="bsFrom">~<input type="date" id="bsTo"></span>
   <select id="stSel"><option value="">공매상태 전체</option></select>
+  <select id="orgSel" title="공매를 맡긴 기관 (신탁회사·은행·캠코·지자체 등) — 경매의 채권자에 해당"><option value="">의뢰기관 전체</option></select>
   <label class="grp"><input type="checkbox" id="noShare"> 지분 제외</label>
   <label class="grp"><input type="checkbox" id="noBatch"> 일괄입찰 제외</label>
 </div>
@@ -355,7 +356,15 @@ function buildOptions() {
   const sts = count('st').map(([k]) => k).filter(k => k !== '(없음)');
   const curSt = $('stSel').value;
   $('stSel').innerHTML = '<option value="">공매상태 전체</option>' + sts.map(s => `<option ${s===curSt?'selected':''}>${esc(s)}</option>`).join('');
+  // 의뢰기관(위임기관): 많이 맡긴 순, 앞쪽은 묶음으로
+  const orgs = count('org').filter(([k]) => k !== '(없음)');
+  const curOrg = $('orgSel').value;
+  const grp = [['@신탁', '신탁회사 전체'], ['@은행', '은행·금고 전체'], ['@캠코', '한국자산관리공사(캠코)'], ['@관공서', '시·군·구·공사·공단 전체']];
+  $('orgSel').innerHTML = '<option value="">의뢰기관 전체</option>' + grp.map(([v, t]) => `<option value="${v}" ${v===curOrg?'selected':''}>${t}</option>`).join('')
+    + '<option disabled>──────────</option>' + orgs.map(([k, n]) => `<option value="${esc(k)}" ${k===curOrg?'selected':''}>${esc(k)} (${n.toLocaleString('ko-KR')})</option>`).join('');
 }
+const ORG_GRP = { '@신탁': /신탁/, '@은행': /은행|금고|저축|농협|수협|신협|캐피탈|보험/, '@캠코': /한국자산관리공사/, '@관공서': /[시군구도]$|[시군구도]청|공사$|공단$|교육청|세무서|국가|부$|처$|청$/ };
+const orgMatch = (o, v) => !v || (v[0] === '@' ? ORG_GRP[v].test(o || '') && !(v === '@관공서' && /신탁|은행|자산관리공사/.test(o || '')) : o === v);
 // ── 용도 복수선택 (그룹별 체크) ───────────────────────────────
 //  키 = 용도소분류(u3). 오피스텔은 주거용으로 묶음 (용도복합용건물 소속이지만 실제로 주거용으로 많이 씀)
 const USE_GROUPS = [
@@ -424,12 +433,13 @@ function applyFilters(redrawMap = true) {
   const apMin = eok('apMin'), apMax = eok('apMax'), mnMin = eok('mnMin'), mnMax = eok('mnMax');
   const rtMax = parseFloat($('rtMax').value), ufMin = parseInt($('ufMin').value);
   const bsFrom = $('bsFrom').value, bsTo = $('bsTo').value;
-  const sd = $('sdSel').value, sgg = $('sggSel').value, st = $('stSel').value;
+  const sd = $('sdSel').value, sgg = $('sggSel').value, st = $('stSel').value, org = $('orgSel').value;
   const noShare = $('noShare').checked, noBatch = $('noBatch').checked;
 
   PRE_BOUNDS = ALL.filter(r => {
     if (q && !q.split(/\s+/).every(w => r._s.includes(w))) return false;
     if (r.pvo && !showPvo && st !== '수의계약가능') return false;
+    if (org && !orgMatch(r.org, org)) return false;
     if (sel.kd.size && !sel.kd.has(r.kd || '(없음)')) return false;
     if (sel.u2.size && !sel.u2.has(useKey(r))) return false;
     if (sd && r.sd !== sd) return false;
@@ -669,7 +679,7 @@ $('q').addEventListener('keydown', async e => {
     if (doc) map.setView([+doc.y, +doc.x], 15);
   } catch (_) {}
 });
-['apMin','apMax','mnMin','mnMax','rtMax','ufMin','bsFrom','bsTo','stSel','sggSel','noShare','noBatch'].forEach(id => $(id).addEventListener('change', () => applyFilters()));
+['apMin','apMax','mnMin','mnMax','rtMax','ufMin','bsFrom','bsTo','stSel','orgSel','sggSel','noShare','noBatch'].forEach(id => $(id).addEventListener('change', () => applyFilters()));
 $('sdSel').addEventListener('change', () => { $('sggSel').value = ''; buildSgg(); applyFilters(); });
 $('kdMenu').addEventListener('change', e => { e.target.checked ? sel.kd.add(e.target.value) : sel.kd.delete(e.target.value); applyFilters(); });
 $('useBtn').addEventListener('click', () => { $('usePanel').classList.toggle('hide'); setTimeout(() => map.invalidateSize(), 50); });
@@ -725,7 +735,7 @@ $('advBtn').addEventListener('click', () => setAdv($('adv').classList.contains('
 $('fileSel').addEventListener('change', e => loadFile(e.target.value));
 $('resetBtn').addEventListener('click', () => {
   ['q','apMin','apMax','mnMin','mnMax','rtMax','ufMin','bsFrom','bsTo'].forEach(id => $(id).value = '');
-  ['sdSel','sggSel','stSel'].forEach(id => $(id).value = '');
+  ['sdSel','sggSel','stSel','orgSel'].forEach(id => $(id).value = '');
   $('noShare').checked = $('noBatch').checked = false;
   favOnly = false; $('favChip').classList.remove('on');
   sel.kd.clear(); sel.u2.clear(); preset.clear(); types.clear(); rateMax = null;
