@@ -1,6 +1,11 @@
 {
  "files": [
   {
+   "date": "20261231",
+   "count": 23977,
+   "source": "court"
+  },
+  {
    "date": "20261228",
    "count": 17464,
    "source": "court"
@@ -33,11 +38,6 @@
   {
    "date": "20261202",
    "count": 22879,
-   "source": "court"
-  },
-  {
-   "date": "20261201",
-   "count": 24381,
    "source": "court"
   }
  ]
